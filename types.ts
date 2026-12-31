@@ -73,7 +73,16 @@ export interface RouteRecord {
   maxSpeed: number;
   avgSpeed: number;
   maxLean: number;
+  bestCornerGrade?: 'S' | 'A' | 'B';
+  bestCornerLean?: number;
   startLocation: string;
   endLocation: string;
   waypoints: string[];
+}
+export interface MaintenanceData {
+  totalKm: number;
+  lastChainKm: number;
+  chainIntervalKm: number;
+  lastOilKm: number;
+  oilIntervalKm: number;
 }
