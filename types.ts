@@ -55,3 +55,25 @@ export interface SafetyAlert {
   bgClass: string;
   textClass: string;
 }
+
+export interface ParkedSpot {
+  lat: number;
+  lng: number;
+  locationName: string;
+  timestamp: number;
+  autoSaved: boolean;
+}
+
+export interface RouteRecord {
+  id: string;
+  startTime: number;
+  endTime: number;
+  durationMin: number;
+  distanceKm: number;
+  maxSpeed: number;
+  avgSpeed: number;
+  maxLean: number;
+  startLocation: string;
+  endLocation: string;
+  waypoints: string[];
+}
