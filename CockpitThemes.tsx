@@ -2,8 +2,8 @@ import React from 'react';
 import {
   Sun, Moon, Navigation2, Glasses, Settings, AlertTriangle,
   Scan, Volume2, VolumeX, X, Compass, Download,
-  Fuel, Sunset, ShieldAlert, Shirt, RotateCcw, PhoneCall,
-  Bell, BellOff, MapPin, Eye, Wind
+  Fuel, Sunset, Shirt, RotateCcw,
+  Bell, BellOff, MapPin, Route
 } from 'lucide-react';
 import { StationData, HourlyPoint } from './types';
 
@@ -12,12 +12,13 @@ export type CockpitMode = 'supersport' | 'adventure' | 'minimal';
 export const SettingsModal = ({
   isOpen, onClose, cockpitMode, onSelectMode, isDark, onToggleTheme,
   isVoiceEnabled, onToggleVoice, compassOffset, setCompassOffset,
-  fuelRangeKm, setFuelRangeKm, onRefuel, onCalibrateLean, sosPhone, setSosPhone, tapFeedback
+  fuelRangeKm, setFuelRangeKm, onRefuel, onCalibrateLean,
+  autoParkEnabled, onToggleAutoPark, tapFeedback
 }: any) => {
   if (!isOpen) return null;
 
   const modes: { id: CockpitMode; title: string; sub: string; badge: string; accent: string; preview: string }[] = [
-    { id: 'minimal', title: 'Minimal UHD (Önerilen)', sub: 'Etrafım K·G·D·B, 3 saatlik tahmin, darbe rüzgarı & dev tuşlar', badge: 'UHD', accent: 'border-cyan-400 bg-cyan-500/15 shadow-[0_0_25px_rgba(34,211,238,0.35)]', preview: 'from-cyan-400 via-blue-500 to-emerald-400' },
+    { id: 'minimal', title: 'Minimal UHD (Önerilen)', sub: 'Etrafım K·G·D·B, 3 saatlik tahmin, oto-park & güzergah', badge: 'UHD', accent: 'border-cyan-400 bg-cyan-500/15 shadow-[0_0_25px_rgba(34,211,238,0.35)]', preview: 'from-cyan-400 via-blue-500 to-emerald-400' },
     { id: 'adventure', title: 'Adventure Kadran', sub: 'SVG yay kadran, 50KM 4-yön radar, yakıt menzili & gün batımı', badge: 'TOURING', accent: 'border-amber-500 bg-amber-500/15 shadow-[0_0_25px_rgba(245,158,11,0.35)]', preview: 'from-amber-400 via-orange-500 to-cyan-400' },
     { id: 'supersport', title: 'Süpersport TFT', sub: 'MotoGP devir barı, canlı yatış açısı, 0-100 & G-metre', badge: 'YARIŞ', accent: 'border-rose-500 bg-rose-500/15 shadow-[0_0_25px_rgba(244,63,94,0.35)]', preview: 'from-emerald-400 via-amber-400 to-rose-600' }
   ];
@@ -28,7 +29,7 @@ export const SettingsModal = ({
         <div className={`px-5 py-4 flex items-center justify-between border-b ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center"><Settings size={20} className="text-cyan-400" /></div>
-            <div><div className="text-base font-black tracking-wide">KOKPİT AYARLARI</div><div className="text-[11px] opacity-55">Tasarım, yakıt, sensör & SOS</div></div>
+            <div><div className="text-base font-black tracking-wide">KOKPİT AYARLARI</div><div className="text-[11px] opacity-55">Tasarım, yakıt, sensör & oto-park</div></div>
           </div>
           <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-11 h-11 rounded-2xl bg-current/10 flex items-center justify-center"><X size={22} /></button>
         </div>
@@ -62,6 +63,14 @@ export const SettingsModal = ({
             </button>
           </div>
 
+          <button onClick={() => { tapFeedback(); onToggleAutoPark(); }} className={`tactile-btn w-full p-3.5 rounded-2xl border-2 flex items-center justify-between text-left ${autoParkEnabled ? 'border-emerald-500/60 bg-emerald-500/10' : isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
+            <div>
+              <div className="text-xs font-black flex items-center gap-1.5"><MapPin size={14} className="text-emerald-400" /> OTOMATİK PARK & ROTA KAYDI</div>
+              <div className="text-[11px] opacity-65 mt-0.5">Sürüşten sonra 45 sn durunca park yeri ve güzergah otomatik kaydedilir</div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black shrink-0 ml-2 ${autoParkEnabled ? 'bg-emerald-500 text-black' : 'bg-current/15 opacity-70'}`}>{autoParkEnabled ? 'AÇIK' : 'KAPALI'}</span>
+          </button>
+
           <div className={`p-3.5 rounded-2xl border ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-black uppercase flex items-center gap-1.5"><Fuel size={15} className="text-amber-400" /> Depo Menzili</span>
@@ -87,17 +96,6 @@ export const SettingsModal = ({
               </div>
             </div>
           </div>
-
-          <div className={`p-3.5 rounded-2xl border ${isDark ? 'border-rose-500/30 bg-rose-950/20' : 'border-rose-200 bg-rose-50'}`}>
-            <label className="text-[11px] font-black uppercase text-rose-400 flex items-center gap-1.5 mb-2"><PhoneCall size={14} /> SOS Acil Numara (SMS için)</label>
-            <input
-              type="tel"
-              value={sosPhone}
-              onChange={(e) => { setSosPhone(e.target.value); localStorage.setItem('motoSosPhone', e.target.value); }}
-              placeholder="+90 5XX XXX XX XX"
-              className={`w-full rounded-xl px-3 py-2.5 text-sm font-bold border focus:outline-none focus:border-rose-500 ${isDark ? 'bg-black/60 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
-            />
-          </div>
         </div>
       </div>
     </div>
@@ -105,14 +103,14 @@ export const SettingsModal = ({
 };
 
 // =========================================================================
-// 1. MİNİMAL UHD KOKPİT (Varsayılan — Etrafım K·G·D·B + 3 Saat + Darbe + Bildirim/Konum)
+// 1. MİNİMAL UHD KOKPİT (Varsayılan — Etrafım K·G·D·B + 3 Saat + Oto-Park & Geçmiş Rota)
 // =========================================================================
 export const MinimalCockpit = (p: any) => {
   const {
     speed, maxSpeed, weather, nearbyStations, apparentWind, windChill, analysis, topAlert,
     leanAngle, sunsetInfo, remainingKm, gearAdvice, isDark, time, batteryLevel,
-    locationName, locStatus, notifEnabled, onRequestLocation, onToggleNotif,
-    onOpenVisor, onOpenSettings, onOpenSos, onExpand, deferredPrompt, tapFeedback
+    locationName, locStatus, notifEnabled, isRecording, parkedSpot,
+    onRequestLocation, onToggleNotif, onOpenVisor, onOpenSettings, onOpenParkRoute, onExpand, deferredPrompt, tapFeedback
   } = p;
 
   const auraColor = topAlert
@@ -130,10 +128,8 @@ export const MinimalCockpit = (p: any) => {
 
   return (
     <div className={`animate-cockpit-enter w-full h-full flex flex-col justify-between relative overflow-hidden px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] ${isDark ? 'bg-black text-white' : 'bg-white text-slate-950'}`}>
-      {/* Dinamik UHD Risk Aurası */}
       <div className={`animate-aura-breath absolute -top-24 left-1/2 -translate-x-1/2 w-[135vw] h-64 rounded-full blur-[115px] pointer-events-none ${auraColor}`} />
 
-      {/* Üst UHD Bilgi & Konum / Bildirim Barı */}
       <div className="flex items-center justify-between z-10 shrink-0 gap-2">
         <button onClick={() => { tapFeedback(); onRequestLocation(); }} className="tactile-btn flex items-center gap-2 text-left px-3 py-2 rounded-2xl bg-current/5 border border-current/10 min-w-0">
           <MapPin size={15} className={weather ? 'text-emerald-400 shrink-0' : 'text-amber-400 animate-pulse shrink-0'} />
@@ -160,7 +156,6 @@ export const MinimalCockpit = (p: any) => {
         </div>
       </div>
 
-      {/* Merkez UHD Hız + Motorcu Kritik Hava & Etrafım Analizi */}
       <div className="flex-1 flex flex-col items-center justify-center z-10 min-h-0 gap-3 my-1">
         {topAlert && (
           <button onClick={() => { tapFeedback(); onExpand('copilot'); }} className={`tactile-btn px-4 py-1.5 rounded-full border-2 text-[11px] font-black tracking-wider animate-pulse ${topAlert.bgClass} ${topAlert.borderClass} ${topAlert.textClass}`}>
@@ -168,14 +163,12 @@ export const MinimalCockpit = (p: any) => {
           </button>
         )}
 
-        {/* Konum yoksa tek tuşla konum & analiz tetikleyici */}
         {!weather && (
           <button onClick={() => { tapFeedback(); onRequestLocation(); }} className="tactile-btn px-5 py-2.5 rounded-2xl bg-cyan-500 text-black font-black text-xs tracking-wider flex items-center gap-2 shadow-[0_0_25px_rgba(6,182,212,0.5)]">
             <MapPin size={16} /> KONUMU AL & ETRAFIMI ANALİZ ET
           </button>
         )}
 
-        {/* Dev UHD Hız */}
         <div onClick={() => { tapFeedback(); onExpand('speed'); }} className="flex flex-col items-center cursor-pointer active:scale-95 transition-transform">
           <span className="text-[7.5rem] sm:text-[10.5rem] landscape:text-[7rem] font-['Chakra_Petch'] font-black leading-[0.8] tracking-tighter">
             {Math.round(speed)}
@@ -185,7 +178,6 @@ export const MinimalCockpit = (p: any) => {
           </span>
         </div>
 
-        {/* Motorcu Kritik Anlık Şerit: Sıcaklık(His) | Yağış% | Rüzgar/Darbe | Görüş */}
         <div onClick={() => { tapFeedback(); onExpand('weather'); }} className={`w-full max-w-md grid grid-cols-4 gap-1.5 px-2.5 py-2 rounded-2xl border cursor-pointer ${isDark ? 'bg-white/[0.04] border-white/10' : 'bg-slate-100 border-slate-300'}`}>
           <div className="flex flex-col items-center">
             <span className="text-[9px] font-black opacity-45">SICAKLIK</span>
@@ -209,7 +201,6 @@ export const MinimalCockpit = (p: any) => {
           </div>
         </div>
 
-        {/* Etrafım 50KM (K · G · D · B) Canlı Özet */}
         <div onClick={() => { tapFeedback(); onExpand('weather'); }} className="w-full max-w-md grid grid-cols-4 gap-1.5 cursor-pointer">
           {dirOrder.map((d) => {
             const st = nearbyStations?.find((s: StationData) => s.direction === d.key);
@@ -230,7 +221,6 @@ export const MinimalCockpit = (p: any) => {
           })}
         </div>
 
-        {/* Önümüzdeki 3 Saat ("Nasıl Olacak?") */}
         {weather?.hourly && weather.hourly.length > 0 && (
           <div onClick={() => { tapFeedback(); onExpand('weather'); }} className="w-full max-w-md grid grid-cols-3 gap-1.5 cursor-pointer">
             {weather.hourly.map((h: HourlyPoint, i: number) => (
@@ -248,7 +238,6 @@ export const MinimalCockpit = (p: any) => {
         </div>
       </div>
 
-      {/* En Alt: 3 Dev Eldiven Dokunmatik Blok */}
       <div className="grid grid-cols-3 gap-2.5 z-10 shrink-0">
         <button onClick={() => { tapFeedback(); onOpenVisor(); }} className="tactile-btn h-14 rounded-3xl bg-cyan-500 text-black font-black text-xs tracking-widest flex items-center justify-center gap-1.5 shadow-[0_0_25px_rgba(6,182,212,0.45)]">
           <Glasses size={20} /><span>VİZÖR</span>
@@ -256,8 +245,10 @@ export const MinimalCockpit = (p: any) => {
         <button onClick={() => { tapFeedback(); onExpand('weather'); }} className={`tactile-btn h-14 rounded-3xl font-black text-xs tracking-widest flex items-center justify-center gap-1.5 border-2 ${isDark ? 'bg-white/10 border-white/20 text-white' : 'bg-slate-100 border-slate-300 text-slate-950'}`}>
           <Scan size={20} className="text-blue-400" /><span>ETRAFIM</span>
         </button>
-        <button onClick={() => { tapFeedback(); onOpenSos(); }} className="tactile-btn h-14 rounded-3xl bg-rose-600 text-white font-black text-xs tracking-widest flex items-center justify-center gap-1.5 shadow-[0_0_25px_rgba(225,29,72,0.5)]">
-          <ShieldAlert size={20} /><span>SOS</span>
+        <button onClick={() => { tapFeedback(); onOpenParkRoute(); }} className="tactile-btn h-14 rounded-3xl bg-emerald-500 text-black font-black text-xs tracking-wider flex items-center justify-center gap-1.5 shadow-[0_0_25px_rgba(16,185,129,0.45)] relative">
+          {isRecording && <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping absolute top-2 right-2.5" />}
+          {!isRecording && parkedSpot && <span className="w-2.5 h-2.5 rounded-full bg-black absolute top-2 right-2.5" />}
+          <Route size={19} /><span>PARK·ROTA</span>
         </button>
       </div>
     </div>
@@ -268,7 +259,7 @@ export const MinimalCockpit = (p: any) => {
 // 2. SÜPERSPORT / MOTOGP TFT
 // =========================================================================
 export const SupersportCockpit = (p: any) => {
-  const { speed, maxSpeed, weather, apparentWind, topAlert, safetyAlerts, leanAngle, maxLeanL, maxLeanR, gForce, accelState, time0to100, sunsetInfo, fuelPct, remainingKm, isDark, time, batteryLevel, onOpenVisor, onOpenSettings, onOpenSos, onExpand, deferredPrompt, tapFeedback } = p;
+  const { speed, maxSpeed, weather, apparentWind, topAlert, safetyAlerts, leanAngle, maxLeanL, maxLeanR, gForce, accelState, time0to100, sunsetInfo, fuelPct, remainingKm, isDark, time, batteryLevel, isRecording, onOpenVisor, onOpenSettings, onOpenParkRoute, onExpand, deferredPrompt, tapFeedback } = p;
   const activeSegs = Math.round((Math.min(100, Math.max(4, (speed / 220) * 100)) / 100) * 24);
   const absLean = Math.abs(leanAngle);
   const leanDir = leanAngle < -2 ? 'SOL' : leanAngle > 2 ? 'SAĞ' : 'DİK';
@@ -291,7 +282,9 @@ export const SupersportCockpit = (p: any) => {
             <button onClick={() => { tapFeedback(); onOpenSettings(); }} className={`tactile-btn h-12 w-12 -skew-x-12 border-2 flex items-center justify-center ${isDark ? 'border-cyan-400/50 bg-cyan-500/10 text-cyan-300' : 'border-slate-400 bg-white text-slate-900'}`}>
               <Settings size={20} className="skew-x-12" />
             </button>
-            <button onClick={() => { tapFeedback(); onOpenSos(); }} className="tactile-btn h-12 px-3 -skew-x-12 bg-rose-950/80 border-2 border-rose-500 text-rose-300 font-black text-xs flex items-center justify-center"><span className="skew-x-12">SOS</span></button>
+            <button onClick={() => { tapFeedback(); onOpenParkRoute(); }} className="tactile-btn h-12 px-3 -skew-x-12 bg-emerald-950/80 border-2 border-emerald-500 text-emerald-300 font-black text-xs flex items-center gap-1 justify-center">
+              <Route size={15} className="skew-x-12" /><span className="skew-x-12">{isRecording ? 'KAYIT' : 'PARK'}</span>
+            </button>
             {deferredPrompt && <button onClick={() => deferredPrompt.prompt()} className="tactile-btn h-12 px-3 -skew-x-12 bg-cyan-400 text-black font-black flex items-center"><Download size={16} className="skew-x-12" /></button>}
           </div>
           <div className="text-right font-mono">
@@ -350,7 +343,7 @@ export const SupersportCockpit = (p: any) => {
 // 3. ADVENTURE / TOURING KADRAN
 // =========================================================================
 export const AdventureCockpit = (p: any) => {
-  const { speed, maxSpeed, weather, nearbyStations, apparentWind, windChill, topAlert, leanAngle, sunsetInfo, fuelPct, remainingKm, rideMinutes, gearAdvice, effectiveHeading, isDark, time, batteryLevel, onOpenVisor, onOpenSettings, onOpenSos, onExpand, tapFeedback } = p;
+  const { speed, maxSpeed, weather, nearbyStations, apparentWind, windChill, topAlert, leanAngle, sunsetInfo, fuelPct, remainingKm, rideMinutes, gearAdvice, effectiveHeading, isDark, time, batteryLevel, isRecording, onOpenVisor, onOpenSettings, onOpenParkRoute, onExpand, tapFeedback } = p;
   const radius = 104, circ = Math.PI * radius;
   const dashOffset = circ * (1 - Math.min(1, speed / 200));
   const maxAngle = -180 + Math.min(1, maxSpeed / 200) * 180;
@@ -364,7 +357,9 @@ export const AdventureCockpit = (p: any) => {
         <div className="flex items-center gap-2">
           <button onClick={() => { tapFeedback(); onOpenSettings(); }} className="tactile-btn h-12 px-4 rounded-2xl bg-amber-500 text-black font-black text-xs flex items-center gap-1.5 shadow-[0_0_20px_rgba(245,158,11,0.45)]"><Settings size={18} /><span>AYARLAR</span></button>
           <button onClick={() => { tapFeedback(); onOpenVisor(); }} className={`tactile-btn h-12 px-3.5 rounded-2xl border-2 font-black text-xs flex items-center gap-1.5 ${isDark ? 'border-white/15 bg-white/5' : 'border-slate-300 bg-white'}`}><Glasses size={18} className="text-amber-500" /><span>VİZÖR</span></button>
-          <button onClick={() => { tapFeedback(); onOpenSos(); }} className="tactile-btn h-12 px-3 rounded-2xl bg-rose-600/20 border-2 border-rose-500/60 text-rose-400 font-black text-xs">SOS</button>
+          <button onClick={() => { tapFeedback(); onOpenParkRoute(); }} className="tactile-btn h-12 px-3 rounded-2xl bg-emerald-500/20 border-2 border-emerald-500/60 text-emerald-400 font-black text-xs flex items-center gap-1">
+            <Route size={15} /><span>{isRecording ? 'KAYIT' : 'PARK'}</span>
+          </button>
         </div>
         <div className="text-right font-mono">
           <div className="text-xl font-black leading-none">{time.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</div>
