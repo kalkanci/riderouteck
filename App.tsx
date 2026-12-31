@@ -2,20 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   CloudRain, Sun, Cloud, CloudFog, Snowflake, Navigation, Umbrella,
   Download, X, Battery, Shield, ShieldAlert, ShieldCheck, Bluetooth, Headphones,
-  Glasses, Map as MapIcon, Play, Pause, SkipForward, ArrowUp, ArrowDown,
+  Glasses, Play, Pause, SkipForward, ArrowUp, ArrowDown,
   Radio, Droplets, Navigation2, Scan, AlertTriangle, Mountain, Gauge, Flame
 } from 'lucide-react';
-import {
-  WeatherData, CoPilotAnalysis, StationData, RadioStation,
-  SafetyAlert, EarthquakeData, RoutePlan
-} from './types';
-import {
-  getWeatherForPoint, reverseGeocode, getNearbyStations,
-  getRecentEarthquakes, planRouteWithWeather
-} from './services/api';
-import RadarMapOverlay from './RadarMapOverlay';
-
-const DEFAULT_COORDS = { lat: 40.978, lng: 27.5153 };
+import { WeatherData, CoPilotAnalysis, StationData, RadioStation, SafetyAlert } from './types';
+import { getWeatherForPoint, reverseGeocode, getNearbyStations } from './services/api';
 
 const RADIO_STATIONS: RadioStation[] = [
   { id: '1', name: 'Power FM', category: 'Yabancı Pop', streamUrl: 'https://listen.powerapp.com.tr/powerfm/mpeg/icecast.audio', color: 'bg-red-600' },
@@ -277,7 +268,6 @@ const App: React.FC = () => {
   const [speed, setSpeed] = useState(0);
   const [maxSpeed, setMaxSpeed] = useState(0);
   const [tripDistance, setTripDistance] = useState(0);
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsHeading, setGpsHeading] = useState<number | null>(null);
   const [deviceHeading, setDeviceHeading] = useState(0);
   const [compassOffset, setCompassOffset] = useState(() => parseInt(localStorage.getItem('compassOffset') || '0', 10));
@@ -287,16 +277,10 @@ const App: React.FC = () => {
   const [locationName, setLocationName] = useState("");
   const [analysis, setAnalysis] = useState<CoPilotAnalysis>(analyzeConditions(null));
   const [batteryLevel, setBatteryLevel] = useState(100);
-  const [btDevice, setBtDevice] = useState<{ name: string; level: number | null } | null>(() => {
+  const [btDevice] = useState<{ name: string; level: number | null } | null>(() => {
     const saved = localStorage.getItem('lastBtDevice');
     return saved ? { name: saved, level: null } : null;
   });
-
-  const [isRadarOpen, setIsRadarOpen] = useState(false);
-  const [showQuakes, setShowQuakes] = useState(false);
-  const [earthquakes, setEarthquakes] = useState<EarthquakeData[]>([]);
-  const [routePlan, setRoutePlan] = useState<RoutePlan | null>(null);
-  const [isPlanningRoute, setIsPlanningRoute] = useState(false);
 
   const [currentStation, setCurrentStation] = useState<RadioStation | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -358,7 +342,6 @@ const App: React.FC = () => {
         const safeKmh = spd && spd * 3.6 >= 2 ? spd * 3.6 : 0;
         const now = Date.now(), dt = (now - lastTimeRef.current) / 1000;
         lastTimeRef.current = now;
-        setCoords({ lat: latitude, lng: longitude });
         setSpeed(safeKmh);
         setMaxSpeed(prev => (safeKmh > prev ? safeKmh : prev));
         if (safeKmh > 5) setTripDistance(prev => prev + safeKmh * (dt / 3600));
@@ -377,17 +360,6 @@ const App: React.FC = () => {
     }
     return () => { window.removeEventListener('deviceorientation', onOrient); if (watchId) navigator.geolocation.clearWatch(watchId); };
   }, []);
-
-  useEffect(() => { if (showQuakes && earthquakes.length === 0) getRecentEarthquakes().then(setEarthquakes); }, [showQuakes, earthquakes.length]);
-
-  const handlePlanRoute = async (destQuery: string) => {
-    setIsPlanningRoute(true);
-    const origin = coords || DEFAULT_COORDS;
-    const plan = await planRouteWithWeather(origin.lat, origin.lng, destQuery);
-    setIsPlanningRoute(false);
-    if (plan) { setRoutePlan(plan); return true; }
-    return false;
-  };
 
   const effectiveHeading = (speed > 5 && gpsHeading !== null && !isNaN(gpsHeading)) ? gpsHeading : ((deviceHeading + compassOffset + 360) % 360);
   const apparentWind = weather ? calculateApparentWind(speed, effectiveHeading, weather.windSpeed, weather.windDirection) : 0;
@@ -411,14 +383,10 @@ const App: React.FC = () => {
       <CalibrationModal isOpen={showCalibration} onClose={() => setShowCalibration(false)} offset={compassOffset} setOffset={setCompassOffset} />
       {expandedView && <DetailOverlay type={expandedView} data={expandedData} onClose={() => setExpandedView(null)} radioHandlers={radioHandlers} />}
       {isVisorMode && <VisorOverlay windChill={windChill} apparentWind={apparentWind} rainProb={weather?.rainProb || 0} onClose={() => setIsVisorMode(false)} windDir={(weather?.windDirection || 0) - effectiveHeading + 180} speed={speed} topAlert={topAlert} />}
-      <RadarMapOverlay isOpen={isRadarOpen} onClose={() => setIsRadarOpen(false)} coords={coords} weather={weather} stations={nearbyStations} earthquakes={earthquakes} showQuakes={showQuakes} onToggleQuakes={() => setShowQuakes(p => !p)} routePlan={routePlan} onPlanRoute={handlePlanRoute} onClearRoute={() => setRoutePlan(null)} isPlanningRoute={isPlanningRoute} />
 
       <div className={`flex justify-between items-start px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-1.5 z-20 shrink-0 transition-opacity duration-700 ${isFocusMode ? 'opacity-20' : 'opacity-100'}`}>
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-center gap-2">
-            <button onClick={() => setIsVisorMode(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 active:scale-95 hover:bg-white/10"><Glasses size={15} className="text-cyan-400" /><span className="text-[11px] font-bold tracking-widest uppercase">VİZÖR</span></button>
-            <button onClick={() => setIsRadarOpen(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/40 active:scale-95 hover:bg-cyan-500/25"><MapIcon size={15} className="text-cyan-300" /><span className="text-[11px] font-bold text-cyan-200 tracking-widest uppercase">RADAR</span></button>
-          </div>
+          <button onClick={() => setIsVisorMode(true)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 active:scale-95 hover:bg-white/10 w-fit"><Glasses size={15} className="text-cyan-400" /><span className="text-[11px] font-bold tracking-widest uppercase">VİZÖR</span></button>
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => setShowCalibration(true)}>
             {deferredPrompt ? (
               <button onClick={(e) => { e.stopPropagation(); deferredPrompt.prompt(); }} className="flex items-center gap-1.5 bg-cyan-600/20 border border-cyan-500/50 text-cyan-400 px-3 py-1 rounded-full text-[11px] font-bold"><Download size={13} /> YÜKLE</button>
