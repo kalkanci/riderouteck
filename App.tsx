@@ -1,11 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Navigation, Umbrella, X, Scan, ShieldCheck, Gauge, ShieldAlert, Share2, MessageSquare, Copy, Wind, Eye, Droplets } from 'lucide-react';
-import { WeatherData, CoPilotAnalysis, StationData, SafetyAlert, HourlyPoint } from './types';
+import { Navigation, Umbrella, X, Scan, ShieldCheck, Gauge, Share2, Copy, Wind, Eye, Droplets, MapPin, Route, Trash2, Play, Square, Clock } from 'lucide-react';
+import { WeatherData, CoPilotAnalysis, StationData, SafetyAlert, HourlyPoint, ParkedSpot, RouteRecord } from './types';
 import { getWeatherForPoint, reverseGeocode, getNearbyStations } from './services/api';
 import { CockpitMode, SettingsModal, SupersportCockpit, AdventureCockpit, MinimalCockpit } from './CockpitThemes';
 
 const toRad = (deg: number) => deg * Math.PI / 180;
 const toDeg = (rad: number) => rad * 180 / Math.PI;
+
+const haversineKm = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+const calculateBearing = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+};
+
+const bearingToDir = (deg: number) => {
+  const dirs = ['Kuzey', 'Kuzeydoğu', 'Doğu', 'Güneydoğu', 'Güney', 'Güneybatı', 'Batı', 'Kuzeybatı'];
+  return dirs[Math.round(deg / 45) % 8];
+};
 
 const calculateDestination = (lat: number, lng: number, bearing: number, distanceKm = 10) => {
   const R = 6371, radDist = distanceKm / R, radLat = toRad(lat), radLng = toRad(lng), radBearing = toRad(bearing);
@@ -111,45 +130,149 @@ const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, spe
   );
 };
 
-const SosModal = ({ isOpen, onClose, coords, locationName, sosPhone, isDark, tapFeedback }: any) => {
+const ParkRouteModal = ({
+  isOpen, onClose, coords, parkedSpot, autoParkEnabled, onSaveParkNow, onClearPark,
+  isRecording, activeRideInfo, onStartRide, onStopAndSaveRide,
+  routeHistory, onDeleteRoute, onClearHistory, isDark, tapFeedback
+}: any) => {
   const [copied, setCopied] = useState(false);
   if (!isOpen) return null;
-  const coordText = coords ? `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}` : 'GPS bekleniyor';
-  const shareText = `ACİL DURUM (SOS) - Motosiklet konumum: ${locationName || ''} Koordinat: ${coordText}`;
 
-  const handleNativeShare = async () => {
+  let distLabel = '';
+  let dirLabel = '';
+  if (parkedSpot && coords) {
+    const km = haversineKm(coords.lat, coords.lng, parkedSpot.lat, parkedSpot.lng);
+    distLabel = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+    dirLabel = bearingToDir(calculateBearing(coords.lat, coords.lng, parkedSpot.lat, parkedSpot.lng));
+  }
+
+  const handleOpenNav = () => {
+    if (!parkedSpot) return;
     tapFeedback();
-    if (navigator.share) { try { await navigator.share({ title: 'ACİL KONUM (SOS)', text: shareText }); } catch {} }
-    else handleCopy();
+    window.location.href = `geo:${parkedSpot.lat},${parkedSpot.lng}?q=${parkedSpot.lat},${parkedSpot.lng}(Motosiklet)`;
   };
-  const handleSms = () => {
+
+  const handleSharePark = async () => {
+    if (!parkedSpot) return;
     tapFeedback();
-    const cleanPhone = (sosPhone || '').replace(/\s+/g, '');
-    window.location.href = `sms:${cleanPhone}?body=${encodeURIComponent(shareText)}`;
-  };
-  const handleCopy = () => {
-    tapFeedback();
-    navigator.clipboard?.writeText(shareText);
+    const txt = `Motosiklet Park Konumu: ${parkedSpot.locationName} (${parkedSpot.lat.toFixed(6)}, ${parkedSpot.lng.toFixed(6)})`;
+    if (navigator.share) { try { await navigator.share({ title: 'Park Konumum', text: txt }); return; } catch {} }
+    navigator.clipboard?.writeText(txt);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const fmtDate = (ts: number) => new Date(ts).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
   return (
-    <div className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-xl flex items-end sm:items-center justify-center p-4" onClick={onClose}>
-      <div className={`animate-modal-spring w-full max-w-sm rounded-[2rem] border-2 border-rose-500 overflow-hidden shadow-[0_0_50px_rgba(244,63,94,0.45)] ${isDark ? 'bg-[#140a0d] text-white' : 'bg-white text-slate-950'}`} onClick={e => e.stopPropagation()}>
-        <div className="p-5 bg-rose-600 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5"><ShieldAlert size={24} /><span className="text-lg font-black tracking-wider">ACİL KONUM (SOS)</span></div>
-          <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-10 h-10 rounded-xl bg-black/25 flex items-center justify-center"><X size={20} /></button>
-        </div>
-        <div className="p-5 space-y-3">
-          <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs font-mono">
-            <div className="opacity-60 mb-1">CANLI GPS KOORDİNATI</div>
-            <div className="text-sm font-black">{coordText}</div>
-            {locationName && <div className="mt-1 opacity-80">{locationName}</div>}
+    <div className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-xl flex items-end sm:items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className={`animate-modal-spring w-full max-w-md max-h-[90dvh] rounded-[2rem] border-2 border-emerald-500/50 overflow-hidden flex flex-col shadow-[0_0_50px_rgba(16,185,129,0.28)] ${isDark ? 'bg-[#0d1210] text-white' : 'bg-white text-slate-950'}`} onClick={e => e.stopPropagation()}>
+        <div className={`px-5 py-4 flex items-center justify-between border-b ${isDark ? 'border-white/10 bg-emerald-500/10' : 'border-slate-200 bg-emerald-50'}`}>
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500 text-black flex items-center justify-center font-black"><Route size={20} /></div>
+            <div>
+              <div className="text-base font-black tracking-wide">OTO-PARK & GÜZERGAHLAR</div>
+              <div className="text-[11px] opacity-65">{autoParkEnabled ? 'Otomatik park & rota kaydı açık' : 'Manuel kayıt modu'}</div>
+            </div>
           </div>
-          <button onClick={handleNativeShare} className="tactile-btn w-full h-14 rounded-2xl bg-emerald-500 text-black font-black text-sm flex items-center justify-center gap-2.5"><Share2 size={20} /> WHATSAPP / PAYLAŞ</button>
-          <button onClick={handleSms} className="tactile-btn w-full h-14 rounded-2xl bg-rose-600 text-white font-black text-sm flex items-center justify-center gap-2.5"><MessageSquare size={20} /> SMS İLE GÖNDER {sosPhone ? `(${sosPhone})` : ''}</button>
-          <button onClick={handleCopy} className="tactile-btn w-full h-12 rounded-2xl border border-current/20 font-black text-xs flex items-center justify-center gap-2"><Copy size={16} /> {copied ? 'KOORDİNAT KOPYALANDI!' : 'KOORDİNATI KOPYALA'}</button>
+          <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-10 h-10 rounded-xl bg-current/10 flex items-center justify-center"><X size={20} /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+          {/* PARK KONUMU KARTI */}
+          <div className={`p-4 rounded-2xl border-2 space-y-3 ${parkedSpot ? (isDark ? 'bg-emerald-950/35 border-emerald-500/45' : 'bg-emerald-50 border-emerald-300') : (isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200')}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 text-emerald-400">
+                <MapPin size={14} /> KAYITLI PARK YERİ
+              </span>
+              {parkedSpot && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                  {parkedSpot.autoSaved ? 'OTOMATİK' : 'MANUEL'}
+                </span>
+              )}
+            </div>
+
+            {parkedSpot ? (
+              <>
+                <div>
+                  <div className="text-base font-black">{parkedSpot.locationName}</div>
+                  <div className="text-xs opacity-65 mt-0.5 flex items-center gap-2 font-mono">
+                    <span>{fmtDate(parkedSpot.timestamp)}</span>
+                    {distLabel && <span className="text-emerald-400 font-bold">· {distLabel} {dirLabel}</span>}
+                  </div>
+                  <div className="text-[11px] font-mono opacity-45 mt-0.5">{parkedSpot.lat.toFixed(5)}, {parkedSpot.lng.toFixed(5)}</div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button onClick={handleOpenNav} className="tactile-btn h-11 rounded-xl bg-emerald-500 text-black font-black text-xs flex items-center justify-center gap-1"><Navigation size={15} /> YOL TARİFİ</button>
+                  <button onClick={handleSharePark} className="tactile-btn h-11 rounded-xl bg-current/10 font-black text-xs flex items-center justify-center gap-1">{copied ? <Copy size={14} /> : <Share2 size={14} />} {copied ? 'KOPYA' : 'PAYLAŞ'}</button>
+                  <button onClick={() => { tapFeedback(); onClearPark(); }} className="tactile-btn h-11 rounded-xl bg-rose-500/15 text-rose-400 font-black text-xs flex items-center justify-center gap-1"><Trash2 size={14} /> SİL</button>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs opacity-65">Henüz park yeri yok. Sürüşten sonra 45 sn durduğunda otomatik kaydedilir veya aşağıdan hemen kaydedebilirsin.</div>
+            )}
+
+            <button onClick={() => { tapFeedback(); onSaveParkNow(); }} className="tactile-btn w-full h-11 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-black text-xs flex items-center justify-center gap-2">
+              <MapPin size={15} /> ŞİMDİ PARK YERİNİ KAYDET
+            </button>
+          </div>
+
+          {/* AKTİF SÜRÜŞ KAYDI */}
+          <div className={`p-4 rounded-2xl border space-y-2.5 ${isRecording ? 'border-rose-500/60 bg-rose-950/25' : (isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200')}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${isRecording ? 'bg-rose-500 animate-ping' : 'bg-slate-500'}`} />
+                {isRecording ? 'GÜZERGAH KAYDEDİLİYOR' : 'AKTİF SÜRÜŞ KAYDI'}
+              </span>
+              {isRecording && <span className="text-xs font-mono font-black text-rose-300">{activeRideInfo.distanceKm.toFixed(1)} km · {activeRideInfo.durationMin} dk</span>}
+            </div>
+            {isRecording ? (
+              <button onClick={() => { tapFeedback(); onStopAndSaveRide(); }} className="tactile-btn w-full h-11 rounded-xl bg-rose-600 text-white font-black text-xs flex items-center justify-center gap-2">
+                <Square size={14} /> SÜRÜŞÜ BİTİR & GEÇMİŞE KAYDET
+              </button>
+            ) : (
+              <button onClick={() => { tapFeedback(); onStartRide(); }} className="tactile-btn w-full h-11 rounded-xl bg-cyan-500 text-black font-black text-xs flex items-center justify-center gap-2">
+                <Play size={14} /> MANUEL SÜRÜŞ KAYDI BAŞLAT
+              </button>
+            )}
+          </div>
+
+          {/* GEÇMİŞ GÜZERGAHLAR */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] font-black uppercase tracking-widest opacity-55">GEÇMİŞ GÜZERGAHLAR ({routeHistory.length})</span>
+              {routeHistory.length > 0 && (
+                <button onClick={() => { tapFeedback(); onClearHistory(); }} className="text-[10px] font-black text-rose-400">TÜMÜNÜ SİL</button>
+              )}
+            </div>
+
+            {routeHistory.length === 0 ? (
+              <div className={`p-4 rounded-2xl border text-center text-xs opacity-55 ${isDark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                Henüz kayıtlı güzergah yok. Hareket ettiğinde otomatik kaydedilir ve park edince buraya eklenir.
+              </div>
+            ) : (
+              routeHistory.map((r: RouteRecord) => (
+                <div key={r.id} className={`p-3.5 rounded-2xl border space-y-2 ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-black truncate">{r.startLocation} → {r.endLocation}</div>
+                      <div className="text-[10px] font-mono opacity-55 flex items-center gap-1 mt-0.5"><Clock size={10} /> {fmtDate(r.startTime)}</div>
+                    </div>
+                    <button onClick={() => { tapFeedback(); onDeleteRoute(r.id); }} className="tactile-btn w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center shrink-0"><Trash2 size={14} /></button>
+                  </div>
+                  {r.waypoints.length > 2 && (
+                    <div className="text-[10px] opacity-65 truncate">Güzergah: {r.waypoints.join(' · ')}</div>
+                  )}
+                  <div className="grid grid-cols-4 gap-1.5 text-center">
+                    <div className="rounded-xl bg-current/5 py-1.5"><div className="text-[9px] opacity-50 font-bold">MESAFE</div><div className="text-xs font-black text-emerald-400">{r.distanceKm.toFixed(1)} km</div></div>
+                    <div className="rounded-xl bg-current/5 py-1.5"><div className="text-[9px] opacity-50 font-bold">SÜRE</div><div className="text-xs font-black">{r.durationMin} dk</div></div>
+                    <div className="rounded-xl bg-current/5 py-1.5"><div className="text-[9px] opacity-50 font-bold">MAX HIZ</div><div className="text-xs font-black text-amber-400">{Math.round(r.maxSpeed)}</div></div>
+                    <div className="rounded-xl bg-current/5 py-1.5"><div className="text-[9px] opacity-50 font-bold">MAX YATIŞ</div><div className="text-xs font-black text-cyan-400">{Math.round(r.maxLean)}°</div></div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -243,11 +366,21 @@ const App: React.FC = () => {
   const [cockpitMode, setCockpitMode] = useState<CockpitMode>(() => (localStorage.getItem('motoCockpitV2') as CockpitMode) || 'minimal');
   const [switchFlash, setSwitchFlash] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showSos, setShowSos] = useState(false);
+  const [showParkRoute, setShowParkRoute] = useState(false);
   const [isDark, setIsDark] = useState(() => localStorage.getItem('motoTheme') !== 'light');
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => localStorage.getItem('motoVoice') !== 'off');
+  const [autoParkEnabled, setAutoParkEnabled] = useState(() => localStorage.getItem('motoAutoPark') !== 'off');
   const [notifEnabled, setNotifEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const [locStatus, setLocStatus] = useState('Konum alınıyor...');
+
+  const [parkedSpot, setParkedSpot] = useState<ParkedSpot | null>(() => {
+    try { const raw = localStorage.getItem('motoParkedSpotV1'); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  });
+  const [routeHistory, setRouteHistory] = useState<RouteRecord[]>(() => {
+    try { const raw = localStorage.getItem('motoRouteHistoryV1'); return raw ? JSON.parse(raw) : []; } catch { return []; }
+  });
+  const [isRecording, setIsRecording] = useState(false);
+  const [activeRideInfo, setActiveRideInfo] = useState({ distanceKm: 0, durationMin: 0 });
 
   const [speed, setSpeed] = useState(0);
   const [maxSpeed, setMaxSpeed] = useState(0);
@@ -270,7 +403,6 @@ const App: React.FC = () => {
 
   const [fuelRangeKm, setFuelRangeKm] = useState(() => parseInt(localStorage.getItem('motoFuelRange') || '280', 10));
   const [fuelUsedKm, setFuelUsedKm] = useState(() => parseFloat(localStorage.getItem('motoFuelUsed') || '0'));
-  const [sosPhone, setSosPhone] = useState(() => localStorage.getItem('motoSosPhone') || '');
   const rideStartRef = useRef(Date.now());
   const [rideMinutes, setRideMinutes] = useState(0);
 
@@ -289,8 +421,89 @@ const App: React.FC = () => {
   const lastTimeRef = useRef(Date.now());
   const lastAheadCheck = useRef(0);
   const lastAlertTime = useRef(0);
+  const lastCoordRef = useRef<{ lat: number; lng: number } | null>(null);
+  const locationNameRef = useRef("");
+  const speedRef = useRef(0);
+  const hasRiddenRef = useRef(false);
+  const stoppedSinceRef = useRef<number | null>(null);
+  const activeRideRef = useRef<{
+    startTime: number;
+    distanceKm: number;
+    maxSpeed: number;
+    maxLean: number;
+    startLocation: string;
+    waypoints: string[];
+  } | null>(null);
 
   const tapFeedback = () => { try { (navigator as any).vibrate?.(18); } catch {} };
+
+  const persistParkedSpot = (spot: ParkedSpot | null) => {
+    setParkedSpot(spot);
+    if (spot) localStorage.setItem('motoParkedSpotV1', JSON.stringify(spot));
+    else localStorage.removeItem('motoParkedSpotV1');
+  };
+
+  const saveParkAt = (lat: number, lng: number, autoSaved: boolean) => {
+    const spot: ParkedSpot = {
+      lat, lng,
+      locationName: locationNameRef.current || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+      timestamp: Date.now(),
+      autoSaved
+    };
+    persistParkedSpot(spot);
+    if (autoSaved && notifEnabled) {
+      sendPushNotification('Otomatik Park Kaydedildi', `${spot.locationName} konumuna park edildi.`);
+    }
+  };
+
+  const startRideRecording = () => {
+    if (activeRideRef.current) return;
+    const startLoc = locationNameRef.current || 'Başlangıç Noktası';
+    activeRideRef.current = {
+      startTime: Date.now(),
+      distanceKm: 0,
+      maxSpeed: speedRef.current,
+      maxLean: 0,
+      startLocation: startLoc,
+      waypoints: [startLoc]
+    };
+    setIsRecording(true);
+    setActiveRideInfo({ distanceKm: 0, durationMin: 0 });
+  };
+
+  const finalizeRideRecording = (forceSave = false) => {
+    const ride = activeRideRef.current;
+    if (!ride) return;
+    const endTime = Date.now();
+    const durationMin = Math.max(1, Math.round((endTime - ride.startTime) / 60000));
+    const endLoc = locationNameRef.current || ride.waypoints[ride.waypoints.length - 1] || 'Bitiş Noktası';
+    const waypoints = ride.waypoints[ride.waypoints.length - 1] === endLoc ? ride.waypoints : [...ride.waypoints, endLoc];
+
+    if (forceSave || ride.distanceKm >= 0.1 || durationMin >= 1) {
+      const avgSpeed = ride.distanceKm > 0 ? Math.round((ride.distanceKm / (durationMin / 60))) : 0;
+      const record: RouteRecord = {
+        id: `${ride.startTime}-${Math.random().toString(36).slice(2, 6)}`,
+        startTime: ride.startTime,
+        endTime,
+        durationMin,
+        distanceKm: Number(ride.distanceKm.toFixed(2)),
+        maxSpeed: ride.maxSpeed,
+        avgSpeed,
+        maxLean: ride.maxLean,
+        startLocation: ride.startLocation,
+        endLocation: endLoc,
+        waypoints: waypoints.slice(0, 8)
+      };
+      setRouteHistory(prev => {
+        const next = [record, ...prev].slice(0, 30);
+        localStorage.setItem('motoRouteHistoryV1', JSON.stringify(next));
+        return next;
+      });
+    }
+    activeRideRef.current = null;
+    setIsRecording(false);
+    setActiveRideInfo({ distanceKm: 0, durationMin: 0 });
+  };
 
   const handleSelectMode = (mode: CockpitMode) => {
     if (mode === cockpitMode) return;
@@ -310,6 +523,12 @@ const App: React.FC = () => {
     ]);
     setWeather(w);
     setLocationName(addr);
+    locationNameRef.current = addr;
+    if (activeRideRef.current && addr) {
+      const wps = activeRideRef.current.waypoints;
+      if (wps[wps.length - 1] !== addr && wps.length < 8) wps.push(addr);
+      if (activeRideRef.current.startLocation === 'Başlangıç Noktası') activeRideRef.current.startLocation = addr;
+    }
     setAnalysis(analyzeConditions(w));
     setNearbyStations(stations);
     setLocStatus(addr);
@@ -331,11 +550,25 @@ const App: React.FC = () => {
       (pos) => {
         const { latitude, longitude } = pos.coords;
         setCoords({ lat: latitude, lng: longitude });
+        lastCoordRef.current = { lat: latitude, lng: longitude };
         fetchFullWeatherAt(latitude, longitude, notifEnabled);
       },
       () => setLocStatus('Konum izni gerekli (tıkla)'),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
+  };
+
+  const handleSaveParkNow = () => {
+    if (lastCoordRef.current) {
+      saveParkAt(lastCoordRef.current.lat, lastCoordRef.current.lng, false);
+      return;
+    }
+    navigator.geolocation?.getCurrentPosition((pos) => {
+      const { latitude, longitude } = pos.coords;
+      setCoords({ lat: latitude, lng: longitude });
+      lastCoordRef.current = { lat: latitude, lng: longitude };
+      saveParkAt(latitude, longitude, false);
+    });
   };
 
   const handleToggleNotif = async () => {
@@ -365,9 +598,33 @@ const App: React.FC = () => {
     const t = setInterval(() => {
       setTime(new Date());
       setRideMinutes(Math.floor((Date.now() - rideStartRef.current) / 60000));
+      if (activeRideRef.current) {
+        setActiveRideInfo({
+          distanceKm: activeRideRef.current.distanceKm,
+          durationMin: Math.max(0, Math.floor((Date.now() - activeRideRef.current.startTime) / 60000))
+        });
+      }
+      if (autoParkEnabled && hasRiddenRef.current && stoppedSinceRef.current && lastCoordRef.current) {
+        if (Date.now() - stoppedSinceRef.current >= 45000) {
+          saveParkAt(lastCoordRef.current.lat, lastCoordRef.current.lng, true);
+          finalizeRideRecording(false);
+          hasRiddenRef.current = false;
+          stoppedSinceRef.current = null;
+        }
+      }
     }, 1000);
-    return () => clearInterval(t);
-  }, []);
+
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && autoParkEnabled && hasRiddenRef.current && speedRef.current < 8 && lastCoordRef.current) {
+        saveParkAt(lastCoordRef.current.lat, lastCoordRef.current.lng, true);
+        finalizeRideRecording(false);
+        hasRiddenRef.current = false;
+        stoppedSinceRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onHide); };
+  }, [autoParkEnabled, notifEnabled]);
 
   useEffect(() => {
     const nav = navigator as any;
@@ -408,8 +665,10 @@ const App: React.FC = () => {
 
   const leanAngle = Math.max(-60, Math.min(60, Math.round(rawLean - leanZeroOffset)));
   useEffect(() => {
-    if (leanAngle < 0 && Math.abs(leanAngle) > maxLeanL) setMaxLeanL(Math.abs(leanAngle));
+    const abs = Math.abs(leanAngle);
+    if (leanAngle < 0 && abs > maxLeanL) setMaxLeanL(abs);
     if (leanAngle > 0 && leanAngle > maxLeanR) setMaxLeanR(leanAngle);
+    if (activeRideRef.current && abs > activeRideRef.current.maxLean) activeRideRef.current.maxLean = abs;
   }, [leanAngle, maxLeanL, maxLeanR]);
 
   useEffect(() => {
@@ -420,15 +679,43 @@ const App: React.FC = () => {
         const safeKmh = spd && spd * 3.6 >= 2 ? spd * 3.6 : 0;
         const now = Date.now(), dt = (now - lastTimeRef.current) / 1000;
         lastTimeRef.current = now;
-        setCoords({ lat: latitude, lng: longitude });
+        speedRef.current = safeKmh;
+
+        const prevC = lastCoordRef.current;
+        const nextC = { lat: latitude, lng: longitude };
+        lastCoordRef.current = nextC;
+        setCoords(nextC);
         setSpeed(safeKmh);
         setMaxSpeed(prev => (safeKmh > prev ? safeKmh : prev));
         setGpsHeading(hdg);
-        if (safeKmh > 5) {
-          const dKm = safeKmh * (dt / 3600);
+
+        let dKm = 0;
+        if (prevC) {
+          const step = haversineKm(prevC.lat, prevC.lng, latitude, longitude);
+          if (step >= 0.005 && step <= 0.8) dKm = step;
+        }
+        if (dKm === 0 && safeKmh > 5) dKm = safeKmh * (dt / 3600);
+
+        if (safeKmh > 5 || dKm >= 0.01) {
           setTripDistance(prev => prev + dKm);
           setFuelUsedKm(prev => prev + dKm);
         }
+
+        if (safeKmh >= 8 && !activeRideRef.current) startRideRecording();
+        if (activeRideRef.current) {
+          if (dKm > 0 && (safeKmh > 3 || dKm >= 0.01)) activeRideRef.current.distanceKm += dKm;
+          if (safeKmh > activeRideRef.current.maxSpeed) activeRideRef.current.maxSpeed = safeKmh;
+        }
+
+        if (safeKmh >= 15) {
+          hasRiddenRef.current = true;
+          stoppedSinceRef.current = null;
+        } else if (safeKmh < 3 && hasRiddenRef.current) {
+          if (!stoppedSinceRef.current) stoppedSinceRef.current = now;
+        } else if (safeKmh >= 5) {
+          stoppedSinceRef.current = null;
+        }
+
         if (safeKmh <= 2) { accelStartRef.current = null; setAccelState('HAZIR'); }
         else if (safeKmh > 3 && accelStartRef.current === null && accelState === 'HAZIR') {
           accelStartRef.current = now; setAccelState('ÖLÇÜM'); setTime0to60(null); setTime0to100(null);
@@ -470,14 +757,14 @@ const App: React.FC = () => {
   const cockpitProps = {
     speed, maxSpeed, tripDistance, weather, nearbyStations, apparentWind, windChill,
     analysis, topAlert, safetyAlerts, effectiveHeading, isDark, time, batteryLevel,
-    locationName, locStatus, notifEnabled, deferredPrompt, tapFeedback,
+    locationName, locStatus, notifEnabled, isRecording, parkedSpot, deferredPrompt, tapFeedback,
     leanAngle, maxLeanL, maxLeanR, gForce, maxGForce, accelState, time0to60, time0to100,
     sunsetInfo, fuelPct, remainingKm, rideMinutes, gearAdvice,
     onRequestLocation: handleRequestLocation,
     onToggleNotif: handleToggleNotif,
     onOpenVisor: () => setIsVisorMode(true),
     onOpenSettings: () => setShowSettings(true),
-    onOpenSos: () => setShowSos(true),
+    onOpenParkRoute: () => setShowParkRoute(true),
     onExpand: (t: string) => { setExpandedView(t); if (t === 'copilot') speak(`${analysis.roadCondition}. ${analysis.message}`); }
   };
 
@@ -502,12 +789,30 @@ const App: React.FC = () => {
         setFuelRangeKm={setFuelRangeKm}
         onRefuel={() => { setFuelUsedKm(0); localStorage.setItem('motoFuelUsed', '0'); }}
         onCalibrateLean={() => { setLeanZeroOffset(rawLean); setMaxLeanL(0); setMaxLeanR(0); localStorage.setItem('motoLeanZero', String(rawLean)); }}
-        sosPhone={sosPhone}
-        setSosPhone={setSosPhone}
+        autoParkEnabled={autoParkEnabled}
+        onToggleAutoPark={() => setAutoParkEnabled(p => { const n = !p; localStorage.setItem('motoAutoPark', n ? 'on' : 'off'); return n; })}
         tapFeedback={tapFeedback}
       />
 
-      <SosModal isOpen={showSos} onClose={() => setShowSos(false)} coords={coords} locationName={locationName} sosPhone={sosPhone} isDark={isDark} tapFeedback={tapFeedback} />
+      <ParkRouteModal
+        isOpen={showParkRoute}
+        onClose={() => setShowParkRoute(false)}
+        coords={coords}
+        parkedSpot={parkedSpot}
+        autoParkEnabled={autoParkEnabled}
+        onSaveParkNow={handleSaveParkNow}
+        onClearPark={() => persistParkedSpot(null)}
+        isRecording={isRecording}
+        activeRideInfo={activeRideInfo}
+        onStartRide={startRideRecording}
+        onStopAndSaveRide={() => finalizeRideRecording(true)}
+        routeHistory={routeHistory}
+        onDeleteRoute={(id: string) => setRouteHistory(prev => { const next = prev.filter(r => r.id !== id); localStorage.setItem('motoRouteHistoryV1', JSON.stringify(next)); return next; })}
+        onClearHistory={() => { setRouteHistory([]); localStorage.removeItem('motoRouteHistoryV1'); }}
+        isDark={isDark}
+        tapFeedback={tapFeedback}
+      />
+
       {expandedView && <DetailOverlay type={expandedView} data={expandedData} onClose={() => setExpandedView(null)} isDark={isDark} tapFeedback={tapFeedback} />}
       {isVisorMode && <VisorOverlay windChill={windChill} apparentWind={apparentWind} rainProb={weather?.rainProb || 0} onClose={() => setIsVisorMode(false)} windDir={(weather?.windDirection || 0) - effectiveHeading + 180} speed={speed} leanAngle={leanAngle} topAlert={topAlert} tapFeedback={tapFeedback} />}
 
