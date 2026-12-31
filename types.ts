@@ -1,9 +1,19 @@
+export interface HourlyPoint {
+  timeLabel: string;
+  temp: number;
+  rainProb: number;
+  windSpeed: number;
+  windGusts: number;
+  weatherCode: number;
+}
+
 export interface WeatherData {
   lat: number;
   lng: number;
   temp: number;
   feelsLike: number;
   windSpeed: number;
+  windGusts: number;
   windDirection: number;
   rain: number;
   rainProb: number;
@@ -14,6 +24,7 @@ export interface WeatherData {
   elevation: number;
   sunset?: string;
   sunrise?: string;
+  hourly?: HourlyPoint[];
 }
 
 export interface StationData {
@@ -23,6 +34,7 @@ export interface StationData {
   lng: number;
   temp: number;
   windSpeed: number;
+  windGusts: number;
   rainProb: number;
   weatherCode: number;
 }
