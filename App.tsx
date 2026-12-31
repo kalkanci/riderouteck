@@ -1,12 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  CloudRain, Sun, Moon, Cloud, CloudFog, Snowflake, Navigation, Umbrella,
-  Download, X, Battery, Shield, ShieldAlert, ShieldCheck, Bluetooth, Headphones,
-  Glasses, Play, Pause, ArrowUp, ArrowDown, Radio, Droplets, Navigation2,
-  Scan, AlertTriangle, Mountain, Gauge, Flame, Wind
-} from 'lucide-react';
+import { Navigation, Umbrella, X, Radio, Scan, ShieldCheck, Gauge } from 'lucide-react';
 import { WeatherData, CoPilotAnalysis, StationData, RadioStation, SafetyAlert } from './types';
 import { getWeatherForPoint, reverseGeocode, getNearbyStations } from './services/api';
+import { CockpitMode, SettingsModal, SupersportCockpit, AdventureCockpit, MinimalCockpit } from './CockpitThemes';
 
 const RADIO_STATIONS: RadioStation[] = [
   { id: '1', name: 'Power FM', category: 'Yabancı Pop', streamUrl: 'https://listen.powerapp.com.tr/powerfm/mpeg/icecast.audio', color: 'bg-red-600' },
@@ -38,15 +34,6 @@ const calculateWindChill = (tempC: number, apparentWindKmh: number) => {
   return Math.round(13.12 + 0.6215 * tempC - 11.37 * vPow + 0.3965 * tempC * vPow);
 };
 
-const getWeatherIcon = (code: number, size = 30, isDark = true) => {
-  if (code === 0) return <Sun size={size} className="text-amber-500" />;
-  if (code <= 3) return <Cloud size={size} className={isDark ? "text-slate-400" : "text-slate-600"} />;
-  if (code <= 48) return <CloudFog size={size} className={isDark ? "text-slate-400" : "text-slate-600"} />;
-  if (code <= 67) return <CloudRain size={size} className="text-cyan-500" />;
-  if (code <= 77) return <Snowflake size={size} className={isDark ? "text-sky-200" : "text-sky-600"} />;
-  return <CloudRain size={size} className="text-indigo-500" />;
-};
-
 const analyzeConditions = (weather: WeatherData | null): CoPilotAnalysis => {
   if (!weather) return { status: 'caution', message: "GPS & Hava Bekleniyor", roadCondition: "Hazırlanıyor", color: "text-slate-400" };
   let score = 10;
@@ -73,58 +60,21 @@ const buildSafetyAlerts = (weather: WeatherData | null, aheadWeather: WeatherDat
   return alerts;
 };
 
-const WindRadar = ({ apparentWind, windDirection, bikeHeading, windChill, isDark }: any) => {
-  const relativeWindAngle = ((windDirection - bikeHeading + 180) % 360 + 360) % 360;
-  const impactText = (relativeWindAngle >= 315 || relativeWindAngle < 45) ? "ÖNDEN" : relativeWindAngle < 135 ? "SAĞDAN" : relativeWindAngle < 225 ? "ARKADAN" : "SOLDAN";
-  const speedColor = apparentWind < 15 ? (isDark ? "text-emerald-400" : "text-emerald-600") : apparentWind < 30 ? "text-amber-500" : "text-rose-500";
-  const isHighWind = apparentWind > 25;
-
-  return (
-    <div className="relative flex flex-col items-center justify-between w-full h-full p-3 overflow-hidden">
-      <div className="w-full flex items-center justify-between shrink-0">
-        <Wind size={15} className={isDark ? "text-white/40" : "text-slate-400"} />
-        <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${isHighWind ? 'border-rose-500/60 text-rose-500 bg-rose-500/10' : isDark ? 'border-white/10 text-white/70 bg-black/50' : 'border-slate-300 text-slate-700 bg-slate-100'}`}>
-          {impactText}
-        </span>
-      </div>
-      <div className="flex-1 w-full relative flex items-center justify-center my-1">
-        <div className={`w-12 h-12 rounded-full border relative flex items-center justify-center ${isDark ? 'border-white/15' : 'border-slate-300'}`}>
-          <div className={`p-1.5 rounded-full border z-10 ${isDark ? 'bg-[#18181b] border-white/20' : 'bg-white border-slate-300'}`}>
-            <Navigation2 size={16} className={isDark ? "text-white fill-white" : "text-slate-900 fill-slate-900"} />
-          </div>
-          <div className="absolute inset-0 flex items-center justify-center transition-transform duration-700 ease-out" style={{ transform: `rotate(${relativeWindAngle}deg)` }}>
-            <div className="absolute -top-2">
-              <div className={`w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[9px] ${isHighWind ? 'border-t-rose-500 animate-pulse' : 'border-t-cyan-500'}`} />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="w-full flex justify-between items-baseline shrink-0">
-        <div className={`text-3xl font-black leading-none tabular-nums tracking-tight ${speedColor}`}>{apparentWind}</div>
-        <div className={`text-xl font-bold leading-none tabular-nums ${windChill < 10 ? 'text-cyan-500' : isDark ? 'text-white/80' : 'text-slate-700'}`}>{Math.round(windChill)}°</div>
-      </div>
-    </div>
-  );
-};
-
-const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, speed, topAlert }: any) => {
+const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, speed, topAlert, tapFeedback }: any) => {
   const borderGlow = topAlert ? (topAlert.id === 'ice' ? 'ring-4 ring-inset ring-sky-400' : (topAlert.id === 'rain' || topAlert.id === 'ahead-rain') ? 'ring-4 ring-inset ring-cyan-400' : 'ring-4 ring-inset ring-amber-500') : '';
   return (
-    <div className={`fixed inset-0 z-[100] bg-black text-white flex flex-col items-center justify-between p-6 sm:p-8 font-mono select-none ${borderGlow}`}>
+    <div className={`animate-cockpit-enter fixed inset-0 z-[110] bg-black text-white flex flex-col items-center justify-between p-6 sm:p-8 font-mono select-none ${borderGlow}`}>
       <div className="w-full flex justify-between items-center z-50">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse" />
-          <span className="text-xs font-bold tracking-[0.2em] text-white/70">VİZÖR</span>
-        </div>
+        <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse" /><span className="text-xs font-bold tracking-[0.25em] text-white/70">VİZÖR</span></div>
         {topAlert && <div className={`px-3 py-1.5 rounded-full border text-xs font-bold ${topAlert.bgClass} ${topAlert.borderClass} ${topAlert.textClass} animate-pulse`}>{topAlert.title}</div>}
-        <button onClick={onClose} className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center active:scale-95"><X size={26} /></button>
+        <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center"><X size={26} /></button>
       </div>
       <div className="flex flex-col items-center justify-center flex-1 w-full">
         <span className="text-[40vw] sm:text-[15rem] font-['Chakra_Petch'] font-black leading-[0.82] text-white tracking-tighter">{Math.round(speed)}</span>
         <span className="text-sm font-bold uppercase tracking-[0.5em] text-white/40 mt-2">KM/H</span>
         <div className="flex items-center gap-6 mt-6 px-7 py-3.5 rounded-2xl bg-white/5 border border-white/10">
-          <div className="flex items-baseline gap-1.5 border-r border-white/10 pr-6"><span className="text-3xl font-black text-emerald-400">{Math.round(windChill)}°</span></div>
-          <div className="flex items-baseline gap-1.5"><span className="text-3xl font-black text-cyan-400">{apparentWind}</span><span className="text-xs text-white/50">km/s</span></div>
+          <span className="text-3xl font-black text-emerald-400 border-r border-white/10 pr-6">{Math.round(windChill)}°</span>
+          <span className="text-3xl font-black text-cyan-400">{apparentWind} <span className="text-xs text-white/50">km/s</span></span>
         </div>
       </div>
       <div className="w-full flex justify-between items-center">
@@ -135,46 +85,46 @@ const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, spe
   );
 };
 
-const DetailOverlay = ({ type, data, onClose, radioHandlers, isDark }: any) => {
+const DetailOverlay = ({ type, data, onClose, radioHandlers, isDark, tapFeedback }: any) => {
   if (!type) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={onClose}>
-      <div className={`w-full max-w-sm max-h-[85vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden border ${isDark ? 'bg-[#161619] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`} onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl" onClick={onClose}>
+      <div className={`animate-modal-spring w-full max-w-sm max-h-[85vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden border-2 ${isDark ? 'bg-[#121216] border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'}`} onClick={e => e.stopPropagation()}>
         <div className={`p-4 flex justify-between items-center border-b ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
-          <h2 className="text-base font-bold flex items-center gap-2">
-            {type === 'radio' && <><Radio size={18} className="text-cyan-500" /> Radyo</>}
-            {type === 'weather' && <><Scan size={18} className="text-blue-500" /> 50KM Yağış Taraması</>}
-            {type === 'copilot' && <><ShieldCheck size={18} className="text-amber-500" /> Yol Durumu</>}
-            {type === 'speed' && <><Gauge size={18} className="text-purple-500" /> Sürüş Özeti</>}
+          <h2 className="text-base font-black flex items-center gap-2">
+            {type === 'radio' && <><Radio size={18} className="text-cyan-400" /> Radyo</>}
+            {type === 'weather' && <><Scan size={18} className="text-blue-400" /> 50KM Yağış Taraması</>}
+            {type === 'copilot' && <><ShieldCheck size={18} className="text-amber-400" /> Yol Durumu</>}
+            {type === 'speed' && <><Gauge size={18} className="text-purple-400" /> Sürüş Özeti</>}
           </h2>
-          <button onClick={onClose} className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10"><X size={20} /></button>
+          <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-10 h-10 rounded-xl bg-current/10 flex items-center justify-center"><X size={20} /></button>
         </div>
         <div className="flex-1 overflow-y-auto no-scrollbar p-4">
           {type === 'radio' && (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {RADIO_STATIONS.map((station) => (
-                <button key={station.id} onClick={() => { radioHandlers.playStation(station); onClose(); }} className={`w-full p-3.5 rounded-2xl border flex items-center gap-3 ${radioHandlers.currentStation?.id === station.id ? 'border-cyan-500 bg-cyan-500/10' : isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className={`w-11 h-11 rounded-xl ${station.color} flex items-center justify-center font-bold text-white`}>{station.name[0]}</div>
-                  <div className="flex flex-col items-start"><span className="text-sm font-bold">{station.name}</span><span className="text-xs opacity-50">{station.category}</span></div>
+                <button key={station.id} onClick={() => { tapFeedback(); radioHandlers.playStation(station); onClose(); }} className={`tactile-btn w-full p-3.5 rounded-2xl border-2 flex items-center gap-3 ${radioHandlers.currentStation?.id === station.id ? 'border-cyan-400 bg-cyan-500/15' : isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
+                  <div className={`w-11 h-11 rounded-xl ${station.color} flex items-center justify-center font-black text-white`}>{station.name[0]}</div>
+                  <div className="flex flex-col items-start"><span className="text-sm font-black">{station.name}</span><span className="text-xs opacity-50">{station.category}</span></div>
                 </button>
               ))}
               {radioHandlers.currentStation && (
-                <button onClick={() => { radioHandlers.stopRadio(); onClose(); }} className="w-full py-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold mt-2">RADYOYU KAPAT</button>
+                <button onClick={() => { tapFeedback(); radioHandlers.stopRadio(); onClose(); }} className="tactile-btn w-full py-3.5 rounded-2xl bg-rose-500/20 border-2 border-rose-500/50 text-rose-400 text-xs font-black mt-2">RADYOYU KAPAT</button>
               )}
             </div>
           )}
           {type === 'copilot' && (
             <div className="space-y-3">
-              <div className={`p-4 rounded-2xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}><p className="text-base font-bold">{data.analysis.roadCondition}</p><p className="mt-1 text-sm opacity-70">{data.analysis.message}</p></div>
+              <div className={`p-4 rounded-2xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}><p className="text-base font-black">{data.analysis.roadCondition}</p><p className="mt-1 text-sm opacity-70">{data.analysis.message}</p></div>
               {data.alerts?.map((a: SafetyAlert) => (
-                <div key={a.id} className={`p-3.5 rounded-2xl border ${a.bgClass} ${a.borderClass}`}><div className={`text-xs font-bold ${a.textClass}`}>{a.title}</div><div className="text-xs text-white/80 mt-0.5">{a.detail}</div></div>
+                <div key={a.id} className={`p-3.5 rounded-2xl border-2 ${a.bgClass} ${a.borderClass}`}><div className={`text-xs font-black ${a.textClass}`}>{a.title}</div><div className="text-xs text-white/80 mt-0.5">{a.detail}</div></div>
               ))}
             </div>
           )}
           {type === 'weather' && (
             <div className="space-y-4">
-              <div className={`p-5 rounded-2xl border text-center ${isDark ? 'bg-blue-950/30 border-blue-500/20' : 'bg-blue-50 border-blue-200'}`}>
-                <Scan size={36} className="text-blue-500 mx-auto mb-2" />
+              <div className={`p-5 rounded-2xl border text-center ${isDark ? 'bg-blue-950/30 border-blue-500/25' : 'bg-blue-50 border-blue-200'}`}>
+                <Scan size={36} className="text-blue-400 mx-auto mb-2 animate-pulse" />
                 <div className="text-2xl font-black">{(data.weather?.rainProb > 20 || data.stations?.some((s: StationData) => s.rainProb > 20)) ? "YAĞIŞ RİSKİ VAR" : "TEMİZ"}</div>
                 <div className="mt-1 text-xs opacity-60">50 km yarıçap 4 yön taraması</div>
               </div>
@@ -201,28 +151,13 @@ const DetailOverlay = ({ type, data, onClose, radioHandlers, isDark }: any) => {
   );
 };
 
-const CalibrationModal = ({ isOpen, onClose, offset, setOffset, isDark }: any) => {
-  if (!isOpen) return null;
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={onClose}>
-      <div className={`border p-6 rounded-3xl w-full max-w-xs flex flex-col items-center ${isDark ? 'bg-[#18181b] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`} onClick={e => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-1">Pusula Ayarı</h3>
-        <p className="text-xs opacity-60 text-center mb-6">Pusula ile GPS yönü sapmasını düzeltin.</p>
-        <div className="flex items-center justify-center gap-4 mb-6">
-          <button onClick={() => setOffset((p: number) => p - 5)} className="w-12 h-12 rounded-2xl bg-current/10 flex items-center justify-center"><ArrowDown size={20} className="rotate-90" /></button>
-          <span className="text-3xl font-black w-20 text-center">{offset}°</span>
-          <button onClick={() => setOffset((p: number) => p + 5)} className="w-12 h-12 rounded-2xl bg-current/10 flex items-center justify-center"><ArrowUp size={20} className="rotate-90" /></button>
-        </div>
-        <div className="flex gap-2 w-full">
-          <button onClick={() => { setOffset(0); localStorage.setItem('compassOffset', '0'); onClose(); }} className="flex-1 py-3.5 rounded-2xl border border-current/20 text-xs font-bold">SIFIRLA</button>
-          <button onClick={() => { localStorage.setItem('compassOffset', offset.toString()); onClose(); }} className="flex-[2] py-3.5 rounded-2xl bg-cyan-500 text-black text-xs font-black">KAYDET</button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const App: React.FC = () => {
+  const [cockpitMode, setCockpitMode] = useState<CockpitMode>(() => (localStorage.getItem('motoCockpit') as CockpitMode) || 'adventure');
+  const [switchFlash, setSwitchFlash] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [isDark, setIsDark] = useState(() => localStorage.getItem('motoTheme') !== 'light');
+  const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => localStorage.getItem('motoVoice') !== 'off');
+
   const [speed, setSpeed] = useState(0);
   const [maxSpeed, setMaxSpeed] = useState(0);
   const [tripDistance, setTripDistance] = useState(0);
@@ -236,14 +171,11 @@ const App: React.FC = () => {
   const [analysis, setAnalysis] = useState<CoPilotAnalysis>(analyzeConditions(null));
   const [batteryLevel, setBatteryLevel] = useState(100);
   const [time, setTime] = useState(new Date());
-  const [isDark, setIsDark] = useState(() => localStorage.getItem('motoTheme') !== 'light');
 
   const [currentStation, setCurrentStation] = useState<RadioStation | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [showCalibration, setShowCalibration] = useState(false);
   const [expandedView, setExpandedView] = useState<string | null>(null);
   const [isVisorMode, setIsVisorMode] = useState(false);
 
@@ -251,12 +183,32 @@ const App: React.FC = () => {
   const lastTimeRef = useRef(Date.now());
   const lastAheadCheck = useRef(0);
   const lastAlertTime = useRef(0);
-  const isFocusMode = speed > 100;
+
+  const tapFeedback = () => {
+    try { (navigator as any).vibrate?.(18); } catch {}
+  };
+
+  const handleSelectMode = (mode: CockpitMode) => {
+    if (mode === cockpitMode) return;
+    try { (navigator as any).vibrate?.([20, 30, 35]); } catch {}
+    setSwitchFlash(true);
+    setCockpitMode(mode);
+    localStorage.setItem('motoCockpit', mode);
+    setTimeout(() => setSwitchFlash(false), 480);
+  };
 
   const toggleTheme = () => {
     setIsDark(prev => {
       const next = !prev;
       localStorage.setItem('motoTheme', next ? 'dark' : 'light');
+      return next;
+    });
+  };
+
+  const toggleVoice = () => {
+    setIsVoiceEnabled(prev => {
+      const next = !prev;
+      localStorage.setItem('motoVoice', next ? 'on' : 'off');
       return next;
     });
   };
@@ -288,7 +240,7 @@ const App: React.FC = () => {
   }, []);
 
   const speak = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
+    if (!isVoiceEnabled || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'tr-TR';
@@ -341,151 +293,44 @@ const App: React.FC = () => {
     if (msg) { speak(msg); lastAlertTime.current = now; }
   }, [speed, weather, apparentWind]);
 
-  // TFT Üst Durum Şeridi Rengi (Yeşil / Sarı / Mavi / Kırmızı)
-  const statusBarColor = topAlert
-    ? (topAlert.id === 'ice' ? 'bg-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.8)]'
-      : (topAlert.id === 'rain' || topAlert.id === 'ahead-rain') ? 'bg-cyan-500 shadow-[0_0_20px_rgba(6,182,212,0.8)]'
-      : topAlert.level === 'danger' ? 'bg-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.8)]'
-      : 'bg-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.8)]')
-    : analysis.status === 'safe' ? 'bg-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.6)]'
-    : 'bg-slate-600';
-
-  const cardClass = isDark
-    ? 'bg-[#141417]/90 border-white/10 text-white'
-    : 'bg-white border-slate-300 text-slate-950 shadow-sm';
-  const btnClass = isDark
-    ? 'bg-white/10 border-white/15 text-white hover:bg-white/15'
-    : 'bg-white border-slate-300 text-slate-900 shadow-sm hover:bg-slate-50';
+  const cockpitProps = {
+    speed, maxSpeed, tripDistance, weather, nearbyStations, apparentWind, windChill,
+    analysis, topAlert, safetyAlerts, effectiveHeading, isDark, time, batteryLevel,
+    locationName, currentStation, isPlaying, radioHandlers, deferredPrompt, tapFeedback,
+    onOpenVisor: () => setIsVisorMode(true),
+    onOpenSettings: () => setShowSettings(true),
+    onExpand: (t: string) => { setExpandedView(t); if (t === 'copilot') speak(`${analysis.roadCondition}. ${analysis.message}`); }
+  };
 
   const expandedData = { maxSpeed, tripDistance, weather, aheadWeather, apparentWind, windChill, analysis, stations: nearbyStations, alerts: safetyAlerts };
 
   return (
-    <div className={`w-full h-[100dvh] flex flex-col relative overflow-hidden font-sans select-none transition-colors duration-300 ${isDark ? 'bg-black text-white' : 'bg-slate-100 text-slate-950'}`}>
-      {/* 1. TFT Dinamik Durum Şeridi */}
-      <div className={`w-full h-1.5 shrink-0 transition-all duration-500 ${statusBarColor}`} />
-
-      <CalibrationModal isOpen={showCalibration} onClose={() => setShowCalibration(false)} offset={compassOffset} setOffset={setCompassOffset} isDark={isDark} />
-      {expandedView && <DetailOverlay type={expandedView} data={expandedData} onClose={() => setExpandedView(null)} radioHandlers={radioHandlers} isDark={isDark} />}
-      {isVisorMode && <VisorOverlay windChill={windChill} apparentWind={apparentWind} rainProb={weather?.rainProb || 0} onClose={() => setIsVisorMode(false)} windDir={(weather?.windDirection || 0) - effectiveHeading + 180} speed={speed} topAlert={topAlert} />}
-
-      {/* 2. Eldiven Dostu Sade Üst Bar (Min 48px dokunma hedefleri) */}
-      <div className={`flex justify-between items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 z-20 shrink-0 transition-opacity duration-500 ${isFocusMode ? 'opacity-20' : 'opacity-100'}`}>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setIsVisorMode(true)} className={`h-12 px-4 rounded-2xl border flex items-center gap-2 active:scale-95 transition-transform ${btnClass}`}>
-            <Glasses size={20} className="text-cyan-500" />
-            <span className="text-xs font-black tracking-widest">VİZÖR</span>
-          </button>
-          <button onClick={() => setExpandedView('radio')} className={`h-12 w-12 rounded-2xl border flex items-center justify-center active:scale-95 transition-transform relative ${currentStation && isPlaying ? 'bg-emerald-500/20 border-emerald-500 text-emerald-500' : btnClass}`} aria-label="Radyo">
-            <Radio size={20} />
-            {currentStation && isPlaying && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />}
-          </button>
-          <button onClick={toggleTheme} className={`h-12 w-12 rounded-2xl border flex items-center justify-center active:scale-95 transition-transform ${btnClass}`} aria-label="Tema">
-            {isDark ? <Sun size={20} className="text-amber-400" /> : <Moon size={20} className="text-slate-800" />}
-          </button>
-          {deferredPrompt && (
-            <button onClick={() => deferredPrompt.prompt()} className="h-12 px-3.5 rounded-2xl bg-cyan-500 text-black flex items-center gap-1.5 text-xs font-black active:scale-95">
-              <Download size={16} /> YÜKLE
-            </button>
-          )}
-        </div>
-
-        {/* Saat + Pil + Konum */}
-        <div className="flex items-center gap-3">
-          <div onClick={() => setShowCalibration(true)} className="flex flex-col items-end cursor-pointer">
-            <span className="text-2xl font-black leading-none font-mono">{time.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span>
-            <span className={`text-[11px] font-bold truncate max-w-[130px] mt-0.5 flex items-center gap-1 ${isDark ? 'text-white/55' : 'text-slate-500'}`}>
-              <Navigation size={11} style={{ transform: `rotate(${effectiveHeading || 0}deg)` }} />
-              {locationName || "GPS..."}
-            </span>
-          </div>
-          <div className={`h-10 px-2.5 rounded-xl flex items-center gap-1 text-xs font-black ${batteryLevel < 20 ? 'bg-rose-500/20 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
-            <Battery size={14} />{Math.round(batteryLevel)}%
-          </div>
-        </div>
-      </div>
-
-      {/* Aktif Radyo Mini Çubuğu (Sadece radyo açıkken görünür) */}
-      {currentStation && !isFocusMode && (
-        <div className="px-4 pb-1.5 z-20 shrink-0">
-          <div onClick={() => setExpandedView('radio')} className={`rounded-2xl px-3.5 py-2 border flex items-center justify-between cursor-pointer ${cardClass}`}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isPlaying ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-              <span className="text-xs font-black truncate">{currentStation.name}</span>
-            </div>
-            <button onClick={(e) => { e.stopPropagation(); radioHandlers.togglePlay(); }} className="w-10 h-10 rounded-xl bg-cyan-500 text-black flex items-center justify-center active:scale-95">
-              {isPlaying ? <Pause size={16} fill="black" /> : <Play size={16} fill="black" className="ml-0.5" />}
-            </button>
-          </div>
-        </div>
+    <div className="w-full h-[100dvh] relative overflow-hidden bg-black">
+      {switchFlash && (
+        <div className="animate-flash-sweep fixed inset-0 z-[150] pointer-events-none bg-gradient-to-tr from-cyan-500/40 via-white/30 to-amber-500/40" />
       )}
 
-      {/* Kritik Güvenlik Uyarı Banner'ı (Sadece risk varken görünür) */}
-      {topAlert && !isVisorMode && (
-        <div className={`px-4 pb-1.5 z-30 shrink-0 ${isFocusMode ? 'opacity-30' : 'opacity-100'}`}>
-          <div onClick={() => setExpandedView('copilot')} className={`w-full ${topAlert.bgClass} border-2 ${topAlert.borderClass} rounded-2xl py-2.5 px-4 flex items-center justify-center gap-2.5 animate-pulse cursor-pointer`}>
-            {topAlert.id === 'heat' ? <Flame size={18} className={topAlert.textClass} /> : <AlertTriangle size={18} className={topAlert.textClass} />}
-            <span className={`${topAlert.textClass} text-xs font-black tracking-wider truncate`}>
-              {topAlert.title}{safetyAlerts.length > 1 ? ` (+${safetyAlerts.length - 1})` : ''}
-            </span>
-          </div>
-        </div>
-      )}
+      <SettingsModal
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+        cockpitMode={cockpitMode}
+        onSelectMode={handleSelectMode}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        isVoiceEnabled={isVoiceEnabled}
+        onToggleVoice={toggleVoice}
+        compassOffset={compassOffset}
+        setCompassOffset={setCompassOffset}
+        tapFeedback={tapFeedback}
+      />
 
-      {/* 3. Ana Kokpit Alanı — Dikeyde tek sütun, Yatayda (landscape) 2 sütunlu TFT düzen */}
-      <div className="flex-1 flex flex-col landscape:flex-row md:flex-row items-center justify-between gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] min-h-0 z-10">
-        {/* Sol / Merkez: Dev Hız Göstergesi + MAX/Rakım/Mesafe */}
-        <div className="flex-1 flex flex-col items-center justify-center w-full min-h-0">
-          <div onClick={() => setExpandedView('speed')} className="flex flex-col items-center justify-center active:scale-95 transition-transform cursor-pointer">
-            <span className={`text-[8.5rem] sm:text-[11.5rem] landscape:text-[9.5rem] font-['Chakra_Petch'] font-black leading-[0.82] tracking-tighter ${isDark ? 'text-white' : 'text-slate-950'}`}>
-              {Math.round(speed)}
-            </span>
-            <span className={`text-xs font-black uppercase tracking-[0.5em] mt-1 ${isDark ? 'text-white/40' : 'text-slate-500'}`}>KM/H</span>
-          </div>
+      {expandedView && <DetailOverlay type={expandedView} data={expandedData} onClose={() => setExpandedView(null)} radioHandlers={radioHandlers} isDark={isDark} tapFeedback={tapFeedback} />}
+      {isVisorMode && <VisorOverlay windChill={windChill} apparentWind={apparentWind} rainProb={weather?.rainProb || 0} onClose={() => setIsVisorMode(false)} windDir={(weather?.windDirection || 0) - effectiveHeading + 180} speed={speed} topAlert={topAlert} tapFeedback={tapFeedback} />}
 
-          <div className={`flex items-center gap-4 mt-3 px-4 py-2 rounded-2xl border text-xs font-black transition-opacity duration-500 ${cardClass} ${isFocusMode ? 'opacity-0' : 'opacity-100'}`}>
-            <span className="flex items-center gap-1.5"><Gauge size={14} className="text-cyan-500" /> {Math.round(maxSpeed)}</span>
-            <span className="opacity-25">|</span>
-            <span className="flex items-center gap-1.5"><Mountain size={14} className="text-emerald-500" /> {Math.round(weather?.elevation || 0)}m</span>
-            <span className="opacity-25">|</span>
-            <span>{tripDistance.toFixed(1)} km</span>
-          </div>
-        </div>
-
-        {/* Sağ / Alt: Sadeleştirilmiş 0.5 Saniye Okuma Kartları */}
-        <div className={`w-full max-w-md landscape:w-[44%] md:w-[42%] grid grid-cols-2 gap-3 shrink-0 transition-all duration-500 ${isFocusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-          {/* Hava + Yağış % Kartı */}
-          <div onClick={() => setExpandedView('weather')} className={`rounded-3xl border p-3.5 flex flex-col justify-between h-36 active:scale-95 transition-transform cursor-pointer ${cardClass}`}>
-            <div className="flex justify-between items-start">
-              <span className="text-4xl font-black tracking-tighter leading-none">{weather ? Math.round(weather.temp) : '--'}°</span>
-              {weather ? getWeatherIcon(weather.weatherCode, 30, isDark) : <Scan size={24} className="opacity-30" />}
-            </div>
-            <div className="flex items-center justify-between">
-              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${isDark ? 'bg-white/5' : 'bg-slate-100'}`}>
-                <Droplets size={14} className={(weather?.rainProb || 0) > 0 ? "text-cyan-500" : "opacity-40"} />
-                <span className={`text-sm font-black ${(weather?.rainProb || 0) > 0 ? "text-cyan-500" : "opacity-50"}`}>%{weather?.rainProb || 0}</span>
-              </div>
-              <Scan size={16} className="opacity-40" />
-            </div>
-          </div>
-
-          {/* Rüzgar Pusulası Kartı */}
-          <div className={`rounded-3xl border h-36 relative overflow-hidden ${cardClass}`}>
-            <WindRadar apparentWind={apparentWind} windDirection={weather?.windDirection || 0} bikeHeading={effectiveHeading} windChill={windChill} isDark={isDark} />
-          </div>
-
-          {/* Kompakt Yol Durumu Kartı */}
-          <div onClick={() => { setExpandedView('copilot'); speak(`${analysis.roadCondition}. ${analysis.message}`); }} className={`col-span-2 rounded-3xl border px-4 py-3 flex items-center justify-between active:scale-98 transition-transform cursor-pointer ${cardClass}`}>
-            <div className="flex items-center gap-3 min-w-0">
-              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${analysis.status === 'safe' ? 'bg-emerald-500/15 text-emerald-500' : analysis.status === 'caution' ? 'bg-amber-500/15 text-amber-500' : 'bg-rose-500/15 text-rose-500'}`}>
-                {analysis.status === 'safe' ? <ShieldCheck size={22} /> : analysis.status === 'caution' ? <Shield size={22} /> : <ShieldAlert size={22} />}
-              </div>
-              <div className="flex flex-col min-w-0">
-                <span className={`text-sm font-black uppercase tracking-wide ${analysis.color}`}>{analysis.roadCondition}</span>
-                <span className="text-xs opacity-60 truncate">{analysis.message}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div key={cockpitMode} className="w-full h-full">
+        {cockpitMode === 'supersport' && <SupersportCockpit {...cockpitProps} />}
+        {cockpitMode === 'adventure' && <AdventureCockpit {...cockpitProps} />}
+        {cockpitMode === 'minimal' && <MinimalCockpit {...cockpitProps} />}
       </div>
     </div>
   );
