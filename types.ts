@@ -12,6 +12,8 @@ export interface WeatherData {
   pressure: number;
   visibility: number;
   elevation: number;
+  sunset?: string;
+  sunrise?: string;
 }
 
 export interface StationData {
@@ -40,43 +42,4 @@ export interface SafetyAlert {
   borderClass: string;
   bgClass: string;
   textClass: string;
-}
-
-export interface RadioStation {
-  id: string;
-  name: string;
-  category: string;
-  streamUrl: string;
-  color: string;
-}
-
-export interface EarthquakeData {
-  id: string;
-  title: string;
-  mag: number;
-  depth: number;
-  date: string;
-  lat: number;
-  lng: number;
-}
-
-export interface RouteWeatherSegment {
-  label: string;
-  lat: number;
-  lng: number;
-  temp: number;
-  rainProb: number;
-  windSpeed: number;
-  weatherCode: number;
-}
-
-export interface RoutePlan {
-  destinationName: string;
-  destinationLat: number;
-  destinationLng: number;
-  distanceKm: number;
-  durationMin: number;
-  coordinates: [number, number][];
-  weatherSegments: RouteWeatherSegment[];
-  roughRoadCount: number;
 }
