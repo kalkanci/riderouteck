@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Navigation, Umbrella, X, Scan, ShieldCheck, Gauge, ShieldAlert, Share2, MessageSquare, Copy } from 'lucide-react';
-import { WeatherData, CoPilotAnalysis, StationData, SafetyAlert } from './types';
+import { Navigation, Umbrella, X, Scan, ShieldCheck, Gauge, ShieldAlert, Share2, MessageSquare, Copy, Wind, Eye, Droplets } from 'lucide-react';
+import { WeatherData, CoPilotAnalysis, StationData, SafetyAlert, HourlyPoint } from './types';
 import { getWeatherForPoint, reverseGeocode, getNearbyStations } from './services/api';
 import { CockpitMode, SettingsModal, SupersportCockpit, AdventureCockpit, MinimalCockpit } from './CockpitThemes';
 
@@ -29,20 +29,21 @@ const calculateWindChill = (tempC: number, apparentWindKmh: number) => {
 };
 
 const getGearAdvice = (weather: WeatherData | null, windChill: number): string => {
-  if (!weather) return "GPS & ekipman analizi bekleniyor...";
-  if (weather.rainProb > 40 || weather.rain > 0.3) return "Yağmurluk + su geçirmez eldiven";
-  if (windChill < 6) return "Termal içlik + kışlık eldiven";
-  if (windChill < 14) return "İçlikli mont + boyunluk";
-  if (windChill < 24) return "4 mevsim mont ideal";
+  if (!weather) return "Konum alınınca anlık ekipman ve etrafım analizi başlar";
+  if (weather.rainProb > 40 || weather.rain > 0.3) return "Yağmurluk + su geçirmez eldiven · Fren mesafesini artır";
+  if (weather.windGusts > 40) return "Sert yan rüzgar darbesi · Köprü/viyadüklerde dikkat";
+  if (windChill < 6) return "Termal içlik + kışlık eldiven · Gizli buzlanmaya dikkat";
+  if (windChill < 14) return "İçlikli mont + boyunluk ideal";
+  if (windChill < 24) return "4 mevsim mont · Sürüş koşulları ideal";
   return "File mont + havalandırma açık";
 };
 
 const getSunsetInfo = (sunsetIso?: string, now: Date = new Date()) => {
-  if (!sunsetIso) return { short: 'GÜN BATIMI --', soon: false };
+  if (!sunsetIso) return { short: 'BATIM --', soon: false };
   const target = new Date(sunsetIso);
-  if (isNaN(target.getTime())) return { short: 'GÜN BATIMI --', soon: false };
+  if (isNaN(target.getTime())) return { short: 'BATIM --', soon: false };
   const diffMin = Math.round((target.getTime() - now.getTime()) / 60000);
-  if (diffMin <= 0) return { short: 'GECE SÜRÜŞÜ', soon: false };
+  if (diffMin <= 0) return { short: 'GECE', soon: false };
   if (diffMin <= 30) return { short: `KARARMAYA ${diffMin} DK!`, soon: true };
   const h = Math.floor(diffMin / 60), m = diffMin % 60;
   return { short: h > 0 ? `BATIM ${h}s ${m}dk` : `BATIM ${m}dk`, soon: false };
@@ -54,10 +55,11 @@ const analyzeConditions = (weather: WeatherData | null): CoPilotAnalysis => {
   const msgs: string[] = [];
   if (weather.rainProb > 60 || weather.rain > 1.0) { score -= 5; msgs.push("Islak Zemin"); }
   else if (weather.rainProb > 35) { score -= 2; msgs.push("Yağış İhtimali"); }
-  if (weather.windSpeed > 40) { score -= 4; msgs.push("Şiddetli Yan Rüzgar"); }
+  if (weather.windGusts > 45 || weather.windSpeed > 35) { score -= 4; msgs.push("Şiddetli Rüzgar Darbesi"); }
   else if (weather.windSpeed > 25) { score -= 2; msgs.push("Rüzgarlı"); }
   if (weather.temp < 4) { score -= 4; msgs.push("Buzlanma Riski"); }
   else if (weather.temp > 32) { score -= 1; msgs.push("Sıcak Asfalt"); }
+  if (weather.visibility < 2000) { score -= 3; msgs.push("Düşük Görüş / Sis"); }
   if (score >= 9) return { status: 'safe', message: "Yol açık, koşullar ideal.", roadCondition: "Zemin Mükemmel", color: "text-emerald-500" };
   if (score >= 5) return { status: 'caution', message: msgs.join(", "), roadCondition: "Dikkatli Sür", color: "text-amber-500" };
   return { status: 'danger', message: msgs.join(" ve ") || "Tehlikeli Koşullar", roadCondition: "Yavaşla", color: "text-rose-500" };
@@ -70,10 +72,18 @@ const buildSafetyAlerts = (weather: WeatherData | null, aheadWeather: WeatherDat
   if (weather.temp < 4) alerts.push({ id: 'ice', level: 'danger', title: `BUZLANMA RİSKİ (${Math.round(weather.temp)}°)`, detail: 'Viyadük ve gölge virajlarda tutuş düşebilir.', borderClass: 'border-sky-400', bgClass: 'bg-sky-950/90', textClass: 'text-sky-200' });
   if (weather.rainProb > 40 || weather.rain > 0.3) alerts.push({ id: 'rain', level: 'warning', title: `KAYGAN ZEMİN (%${weather.rainProb})`, detail: 'Fren mesafesini artırın.', borderClass: 'border-cyan-500', bgClass: 'bg-cyan-950/90', textClass: 'text-cyan-200' });
   if (aheadWeather && aheadWeather.rainProb > 40 && weather.rainProb <= 20) alerts.push({ id: 'ahead-rain', level: 'danger', title: `10 KM İLERİDE YAĞIŞ (%${aheadWeather.rainProb})`, detail: 'Önünüzde yağışlı bölge var.', borderClass: 'border-rose-500', bgClass: 'bg-rose-950/90', textClass: 'text-rose-200' });
-  if (weather.windSpeed > 25 || apparentWind > 50) alerts.push({ id: 'wind', level: 'warning', title: `ŞİDDETLİ RÜZGAR (${Math.round(weather.windSpeed)} KM/S)`, detail: `Hissedilen rüzgar ${apparentWind} km/s.`, borderClass: 'border-amber-500', bgClass: 'bg-amber-950/90', textClass: 'text-amber-200' });
+  if (weather.windGusts > 40 || weather.windSpeed > 25 || apparentWind > 50) alerts.push({ id: 'wind', level: 'warning', title: `SERT RÜZGAR / DARBE (${Math.round(weather.windGusts || weather.windSpeed)} KM/S)`, detail: `Hissedilen rüzgar ${apparentWind} km/s.`, borderClass: 'border-amber-500', bgClass: 'bg-amber-950/90', textClass: 'text-amber-200' });
   if (sunsetSoon) alerts.push({ id: 'sunset', level: 'info', title: 'HAVA KARARIYOR — ŞEFFAF VİZÖR / FAR', detail: 'Gün batımına 30 dakikadan az kaldı.', borderClass: 'border-amber-400', bgClass: 'bg-amber-950/90', textClass: 'text-amber-200' });
   if (weather.temp > 32) alerts.push({ id: 'heat', level: 'info', title: `YÜKSEK SICAKLIK (${Math.round(weather.temp)}°)`, detail: 'Sıcak asfalt tutuşu azaltabilir.', borderClass: 'border-orange-500', bgClass: 'bg-orange-950/90', textClass: 'text-orange-200' });
   return alerts;
+};
+
+const sendPushNotification = (title: string, body: string) => {
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification(title, { body, tag: 'motorota-weather', silent: false });
+    }
+  } catch {}
 };
 
 const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, speed, leanAngle, topAlert, tapFeedback }: any) => {
@@ -104,25 +114,19 @@ const VisorOverlay = ({ windChill, apparentWind, rainProb, onClose, windDir, spe
 const SosModal = ({ isOpen, onClose, coords, locationName, sosPhone, isDark, tapFeedback }: any) => {
   const [copied, setCopied] = useState(false);
   if (!isOpen) return null;
-
   const coordText = coords ? `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}` : 'GPS bekleniyor';
   const shareText = `ACİL DURUM (SOS) - Motosiklet konumum: ${locationName || ''} Koordinat: ${coordText}`;
 
   const handleNativeShare = async () => {
     tapFeedback();
-    if (navigator.share) {
-      try { await navigator.share({ title: 'ACİL KONUM (SOS)', text: shareText }); } catch {}
-    } else {
-      handleCopy();
-    }
+    if (navigator.share) { try { await navigator.share({ title: 'ACİL KONUM (SOS)', text: shareText }); } catch {} }
+    else handleCopy();
   };
-
   const handleSms = () => {
     tapFeedback();
     const cleanPhone = (sosPhone || '').replace(/\s+/g, '');
     window.location.href = `sms:${cleanPhone}?body=${encodeURIComponent(shareText)}`;
   };
-
   const handleCopy = () => {
     tapFeedback();
     navigator.clipboard?.writeText(shareText);
@@ -143,15 +147,9 @@ const SosModal = ({ isOpen, onClose, coords, locationName, sosPhone, isDark, tap
             <div className="text-sm font-black">{coordText}</div>
             {locationName && <div className="mt-1 opacity-80">{locationName}</div>}
           </div>
-          <button onClick={handleNativeShare} className="tactile-btn w-full h-14 rounded-2xl bg-emerald-500 text-black font-black text-sm flex items-center justify-center gap-2.5">
-            <Share2 size={20} /> WHATSAPP / PAYLAŞ
-          </button>
-          <button onClick={handleSms} className="tactile-btn w-full h-14 rounded-2xl bg-rose-600 text-white font-black text-sm flex items-center justify-center gap-2.5">
-            <MessageSquare size={20} /> SMS İLE GÖNDER {sosPhone ? `(${sosPhone})` : ''}
-          </button>
-          <button onClick={handleCopy} className="tactile-btn w-full h-12 rounded-2xl border border-current/20 font-black text-xs flex items-center justify-center gap-2">
-            <Copy size={16} /> {copied ? 'KOORDİNAT KOPYALANDI!' : 'KOORDİNATI KOPYALA'}
-          </button>
+          <button onClick={handleNativeShare} className="tactile-btn w-full h-14 rounded-2xl bg-emerald-500 text-black font-black text-sm flex items-center justify-center gap-2.5"><Share2 size={20} /> WHATSAPP / PAYLAŞ</button>
+          <button onClick={handleSms} className="tactile-btn w-full h-14 rounded-2xl bg-rose-600 text-white font-black text-sm flex items-center justify-center gap-2.5"><MessageSquare size={20} /> SMS İLE GÖNDER {sosPhone ? `(${sosPhone})` : ''}</button>
+          <button onClick={handleCopy} className="tactile-btn w-full h-12 rounded-2xl border border-current/20 font-black text-xs flex items-center justify-center gap-2"><Copy size={16} /> {copied ? 'KOORDİNAT KOPYALANDI!' : 'KOORDİNATI KOPYALA'}</button>
         </div>
       </div>
     </div>
@@ -160,18 +158,19 @@ const SosModal = ({ isOpen, onClose, coords, locationName, sosPhone, isDark, tap
 
 const DetailOverlay = ({ type, data, onClose, isDark, tapFeedback }: any) => {
   if (!type) return null;
+  const rainyDirs = data.stations?.filter((s: StationData) => s.rainProb > 30).map((s: StationData) => s.direction) || [];
   return (
     <div className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl" onClick={onClose}>
-      <div className={`animate-modal-spring w-full max-w-sm max-h-[85vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden border-2 ${isDark ? 'bg-[#121216] border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'}`} onClick={e => e.stopPropagation()}>
+      <div className={`animate-modal-spring w-full max-w-md max-h-[88vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden border-2 ${isDark ? 'bg-[#121216] border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'}`} onClick={e => e.stopPropagation()}>
         <div className={`p-4 flex justify-between items-center border-b ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
           <h2 className="text-base font-black flex items-center gap-2">
-            {type === 'weather' && <><Scan size={18} className="text-blue-400" /> 50KM Yağış Taraması</>}
-            {type === 'copilot' && <><ShieldCheck size={18} className="text-amber-400" /> Yol & Güvenlik</>}
+            {type === 'weather' && <><Scan size={18} className="text-cyan-400" /> Etrafım & 3 Saatlik Hava</>}
+            {type === 'copilot' && <><ShieldCheck size={18} className="text-amber-400" /> Yol & Güvenlik Analizi</>}
             {type === 'speed' && <><Gauge size={18} className="text-purple-400" /> Sürüş Performansı</>}
           </h2>
           <button onClick={() => { tapFeedback(); onClose(); }} className="tactile-btn w-10 h-10 rounded-xl bg-current/10 flex items-center justify-center"><X size={20} /></button>
         </div>
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
           {type === 'copilot' && (
             <div className="space-y-3">
               <div className={`p-4 rounded-2xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}><p className="text-base font-black">{data.analysis.roadCondition}</p><p className="mt-1 text-sm opacity-70">{data.analysis.message}</p></div>
@@ -181,21 +180,48 @@ const DetailOverlay = ({ type, data, onClose, isDark, tapFeedback }: any) => {
             </div>
           )}
           {type === 'weather' && (
-            <div className="space-y-4">
-              <div className={`p-5 rounded-2xl border text-center ${isDark ? 'bg-blue-950/30 border-blue-500/25' : 'bg-blue-50 border-blue-200'}`}>
-                <Scan size={36} className="text-blue-400 mx-auto mb-2 animate-pulse" />
-                <div className="text-2xl font-black">{(data.weather?.rainProb > 20 || data.stations?.some((s: StationData) => s.rainProb > 20)) ? "YAĞIŞ RİSKİ VAR" : "TEMİZ"}</div>
-                <div className="mt-1 text-xs opacity-60">50 km yarıçap 4 yön taraması</div>
+            <>
+              <div className={`p-4 rounded-2xl border text-center ${isDark ? 'bg-cyan-950/30 border-cyan-500/25' : 'bg-cyan-50 border-cyan-200'}`}>
+                <div className="text-xl font-black">{rainyDirs.length > 0 ? `${rainyDirs.join(', ')} YÖNÜNDE YAĞIŞ` : 'ETRAFIN 50 KM TEMİZ'}</div>
+                <div className="mt-1.5 flex justify-center gap-4 text-xs font-bold opacity-75">
+                  <span className="flex items-center gap-1"><Wind size={13} /> Darbe {Math.round(data.weather?.windGusts || 0)} km/s</span>
+                  <span className="flex items-center gap-1"><Eye size={13} /> Görüş {data.weather ? (data.weather.visibility / 1000).toFixed(1) : '--'} km</span>
+                  <span className="flex items-center gap-1"><Droplets size={13} /> Nem %{data.weather?.humidity || 0}</span>
+                </div>
               </div>
+
+              {data.weather?.hourly?.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-black uppercase tracking-widest opacity-50 px-1">ÖNÜMÜZDEKİ 3 SAAT (NASIL OLACAK?)</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {data.weather.hourly.map((h: HourlyPoint, i: number) => (
+                      <div key={i} className={`p-3 rounded-2xl border flex flex-col items-center gap-1 ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                        <span className="text-xs font-mono opacity-60">{h.timeLabel}</span>
+                        <span className="text-xl font-black">{Math.round(h.temp)}°</span>
+                        <span className={`text-xs font-black ${h.rainProb > 30 ? 'text-cyan-400' : 'text-emerald-400'}`}>%{h.rainProb} yağış</span>
+                        <span className="text-[10px] opacity-60">Darbe {Math.round(h.windGusts)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-widest opacity-50 px-1">50 KM 4 YÖN İSTASYONLARI</div>
                 {data.stations?.map((s: StationData, i: number) => (
-                  <div key={i} className={`flex justify-between items-center p-3.5 rounded-xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                    <span className="text-xs font-bold">{s.direction} · {s.name}</span>
-                    <span className="text-sm font-black">{Math.round(s.temp)}° · %{s.rainProb}</span>
+                  <div key={i} className={`flex justify-between items-center p-3.5 rounded-2xl border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                    <div>
+                      <div className="text-xs font-black">{s.direction} · {s.name}</div>
+                      <div className="text-[10px] opacity-55">Rüzgar {Math.round(s.windSpeed)} · Darbe {Math.round(s.windGusts)} km/s</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-base font-black">{Math.round(s.temp)}°</div>
+                      <div className={`text-xs font-black ${s.rainProb > 30 ? 'text-cyan-400' : 'text-emerald-400'}`}>%{s.rainProb}</div>
+                    </div>
                   </div>
                 ))}
               </div>
-            </div>
+            </>
           )}
           {type === 'speed' && (
             <div className="grid grid-cols-2 gap-2.5">
@@ -214,12 +240,14 @@ const DetailOverlay = ({ type, data, onClose, isDark, tapFeedback }: any) => {
 };
 
 const App: React.FC = () => {
-  const [cockpitMode, setCockpitMode] = useState<CockpitMode>(() => (localStorage.getItem('motoCockpit') as CockpitMode) || 'adventure');
+  const [cockpitMode, setCockpitMode] = useState<CockpitMode>(() => (localStorage.getItem('motoCockpitV2') as CockpitMode) || 'minimal');
   const [switchFlash, setSwitchFlash] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showSos, setShowSos] = useState(false);
   const [isDark, setIsDark] = useState(() => localStorage.getItem('motoTheme') !== 'light');
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => localStorage.getItem('motoVoice') !== 'off');
+  const [notifEnabled, setNotifEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  const [locStatus, setLocStatus] = useState('Konum alınıyor...');
 
   const [speed, setSpeed] = useState(0);
   const [maxSpeed, setMaxSpeed] = useState(0);
@@ -229,7 +257,6 @@ const App: React.FC = () => {
   const [deviceHeading, setDeviceHeading] = useState(0);
   const [compassOffset, setCompassOffset] = useState(() => parseInt(localStorage.getItem('compassOffset') || '0', 10));
 
-  // Yeni Sensör & Sürüş Özellikleri
   const [rawLean, setRawLean] = useState(0);
   const [leanZeroOffset, setLeanZeroOffset] = useState(() => parseFloat(localStorage.getItem('motoLeanZero') || '0'));
   const [maxLeanL, setMaxLeanL] = useState(0);
@@ -270,14 +297,71 @@ const App: React.FC = () => {
     try { (navigator as any).vibrate?.([20, 30, 35]); } catch {}
     setSwitchFlash(true);
     setCockpitMode(mode);
-    localStorage.setItem('motoCockpit', mode);
+    localStorage.setItem('motoCockpitV2', mode);
     setTimeout(() => setSwitchFlash(false), 480);
+  };
+
+  const fetchFullWeatherAt = async (lat: number, lng: number, notifyNow = false) => {
+    lastLocationUpdate.current = Date.now();
+    const [w, addr, stations] = await Promise.all([
+      getWeatherForPoint(lat, lng, true),
+      reverseGeocode(lat, lng),
+      getNearbyStations(lat, lng)
+    ]);
+    setWeather(w);
+    setLocationName(addr);
+    setAnalysis(analyzeConditions(w));
+    setNearbyStations(stations);
+    setLocStatus(addr);
+
+    if (notifyNow) {
+      const rainy = stations.filter(s => s.rainProb > 30).map(s => s.direction);
+      const summary = `${Math.round(w.temp)}° · Yağış %${w.rainProb} · Darbe ${Math.round(w.windGusts)} km/s · ${rainy.length ? `${rainy.join('/')} yağışlı` : 'Etrafın 50km temiz'}`;
+      sendPushNotification(`MotoRota — ${addr}`, summary);
+    }
+  };
+
+  const handleRequestLocation = () => {
+    if (!navigator.geolocation) {
+      setLocStatus('Konum desteklenmiyor');
+      return;
+    }
+    setLocStatus('GPS aranıyor...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setCoords({ lat: latitude, lng: longitude });
+        fetchFullWeatherAt(latitude, longitude, notifEnabled);
+      },
+      () => setLocStatus('Konum izni gerekli (tıkla)'),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleToggleNotif = async () => {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      const next = !notifEnabled;
+      setNotifEnabled(next);
+      if (next && weather) {
+        sendPushNotification(`MotoRota — ${locationName || 'Konum'}`, `${Math.round(weather.temp)}° · Yağış %${weather.rainProb} · Darbe ${Math.round(weather.windGusts)} km/s`);
+      }
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    const ok = perm === 'granted';
+    setNotifEnabled(ok);
+    if (ok) {
+      if (coords) fetchFullWeatherAt(coords.lat, coords.lng, true);
+      else handleRequestLocation();
+    }
   };
 
   useEffect(() => { localStorage.setItem('motoFuelRange', String(fuelRangeKm)); }, [fuelRangeKm]);
   useEffect(() => { localStorage.setItem('motoFuelUsed', fuelUsedKm.toFixed(2)); }, [fuelUsedKm]);
 
   useEffect(() => {
+    handleRequestLocation();
     const t = setInterval(() => {
       setTime(new Date());
       setRideMinutes(Math.floor((Date.now() - rideStartRef.current) / 60000));
@@ -301,14 +385,12 @@ const App: React.FC = () => {
     window.speechSynthesis.speak(u);
   };
 
-  // Jiroskop (Yatış Açısı + Pusula) & İvmeölçer (G-Kuvveti)
   useEffect(() => {
     const onOrient = (e: DeviceOrientationEvent) => {
       if ((e as any).webkitCompassHeading) setDeviceHeading((e as any).webkitCompassHeading);
       else if (e.alpha !== null) setDeviceHeading(360 - e.alpha);
       const isLandscape = window.innerWidth > window.innerHeight;
-      const tilt = isLandscape ? (e.beta ?? 0) : (e.gamma ?? 0);
-      setRawLean(Math.max(-65, Math.min(65, Math.round(tilt))));
+      setRawLean(Math.max(-65, Math.min(65, Math.round(isLandscape ? (e.beta ?? 0) : (e.gamma ?? 0)))));
     };
     const onMotion = (e: DeviceMotionEvent) => {
       const a = e.acceleration;
@@ -321,10 +403,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('deviceorientation', onOrient);
     window.addEventListener('devicemotion', onMotion);
-    return () => {
-      window.removeEventListener('deviceorientation', onOrient);
-      window.removeEventListener('devicemotion', onMotion);
-    };
+    return () => { window.removeEventListener('deviceorientation', onOrient); window.removeEventListener('devicemotion', onMotion); };
   }, []);
 
   const leanAngle = Math.max(-60, Math.min(60, Math.round(rawLean - leanZeroOffset)));
@@ -333,7 +412,6 @@ const App: React.FC = () => {
     if (leanAngle > 0 && leanAngle > maxLeanR) setMaxLeanR(leanAngle);
   }, [leanAngle, maxLeanL, maxLeanR]);
 
-  // GPS + Otomatik 0-60 / 0-100 Kronometre + Yakıt Tüketimi
   useEffect(() => {
     let watchId: number;
     if (navigator.geolocation) {
@@ -342,51 +420,33 @@ const App: React.FC = () => {
         const safeKmh = spd && spd * 3.6 >= 2 ? spd * 3.6 : 0;
         const now = Date.now(), dt = (now - lastTimeRef.current) / 1000;
         lastTimeRef.current = now;
-
         setCoords({ lat: latitude, lng: longitude });
         setSpeed(safeKmh);
         setMaxSpeed(prev => (safeKmh > prev ? safeKmh : prev));
         setGpsHeading(hdg);
-
         if (safeKmh > 5) {
           const dKm = safeKmh * (dt / 3600);
           setTripDistance(prev => prev + dKm);
           setFuelUsedKm(prev => prev + dKm);
         }
-
-        // Otomatik 0-60 / 0-100 Kronometresi
-        if (safeKmh <= 2) {
-          accelStartRef.current = null;
-          setAccelState('HAZIR');
-        } else if (safeKmh > 3 && accelStartRef.current === null && accelState === 'HAZIR') {
-          accelStartRef.current = now;
-          setAccelState('ÖLÇÜM');
-          setTime0to60(null);
-          setTime0to100(null);
+        if (safeKmh <= 2) { accelStartRef.current = null; setAccelState('HAZIR'); }
+        else if (safeKmh > 3 && accelStartRef.current === null && accelState === 'HAZIR') {
+          accelStartRef.current = now; setAccelState('ÖLÇÜM'); setTime0to60(null); setTime0to100(null);
         } else if (accelStartRef.current !== null) {
           const elapsed = (now - accelStartRef.current) / 1000;
           if (safeKmh >= 60 && time0to60 === null) setTime0to60(elapsed);
-          if (safeKmh >= 100) {
-            setTime0to100(elapsed);
-            accelStartRef.current = null;
-            setAccelState('TAMAM');
-          }
+          if (safeKmh >= 100) { setTime0to100(elapsed); accelStartRef.current = null; setAccelState('TAMAM'); }
         }
-
-        if (now - lastLocationUpdate.current > 300000) {
-          lastLocationUpdate.current = now;
-          const [w, addr, stations] = await Promise.all([getWeatherForPoint(latitude, longitude), reverseGeocode(latitude, longitude), getNearbyStations(latitude, longitude)]);
-          setWeather(w); setLocationName(addr); setAnalysis(analyzeConditions(w)); setNearbyStations(stations);
-        }
+        if (now - lastLocationUpdate.current > 300000) fetchFullWeatherAt(latitude, longitude, notifEnabled);
         if (safeKmh > 20 && now - lastAheadCheck.current > 300000 && hdg !== null) {
           lastAheadCheck.current = now;
           const dest = calculateDestination(latitude, longitude, hdg, 10);
-          getWeatherForPoint(dest.lat, dest.lng).then(setAheadWeather);
+          getWeatherForPoint(dest.lat, dest.lng, false).then(setAheadWeather);
         }
-      }, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
     }
     return () => { if (watchId) navigator.geolocation.clearWatch(watchId); };
-  }, [accelState, time0to60]);
+  }, [accelState, time0to60, notifEnabled]);
 
   const effectiveHeading = (speed > 5 && gpsHeading !== null && !isNaN(gpsHeading)) ? gpsHeading : ((deviceHeading + compassOffset + 360) % 360);
   const apparentWind = weather ? calculateApparentWind(speed, effectiveHeading, weather.windSpeed, weather.windDirection) : 0;
@@ -399,19 +459,22 @@ const App: React.FC = () => {
   const topAlert = safetyAlerts[0] || null;
 
   useEffect(() => {
-    if (speed <= 30 || !weather) return;
+    if (!topAlert) return;
     const now = Date.now();
     if (now - lastAlertTime.current < 180000) return;
-    const msg = weather.temp < 4 ? "Dikkat, gizli buzlanma riski var." : remainingKm < 35 ? "Yakıt menzili kritik seviyede." : "";
-    if (msg) { speak(msg); lastAlertTime.current = now; }
-  }, [speed, weather, remainingKm]);
+    if (notifEnabled) sendPushNotification('MotoRota Sürüş Uyarısı', `${topAlert.title} — ${topAlert.detail}`);
+    if (speed > 30) speak(topAlert.title);
+    lastAlertTime.current = now;
+  }, [topAlert, notifEnabled, speed]);
 
   const cockpitProps = {
     speed, maxSpeed, tripDistance, weather, nearbyStations, apparentWind, windChill,
     analysis, topAlert, safetyAlerts, effectiveHeading, isDark, time, batteryLevel,
-    locationName, deferredPrompt, tapFeedback,
+    locationName, locStatus, notifEnabled, deferredPrompt, tapFeedback,
     leanAngle, maxLeanL, maxLeanR, gForce, maxGForce, accelState, time0to60, time0to100,
     sunsetInfo, fuelPct, remainingKm, rideMinutes, gearAdvice,
+    onRequestLocation: handleRequestLocation,
+    onToggleNotif: handleToggleNotif,
     onOpenVisor: () => setIsVisorMode(true),
     onOpenSettings: () => setShowSettings(true),
     onOpenSos: () => setShowSos(true),
