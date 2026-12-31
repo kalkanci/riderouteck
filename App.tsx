@@ -226,25 +226,29 @@ const shareMotoGpCard = async (r: RouteRecord) => {
 // =========================================================================
 const IgnitionOverlay = ({ onDone }: { onDone: () => void }) => {
   const [val, setVal] = useState(0);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
   useEffect(() => {
     playIgnitionSound();
     try { (navigator as any).vibrate?.([25, 35, 50]); } catch {}
     const start = performance.now();
     let raf = 0;
+    const safety = window.setTimeout(() => doneRef.current(), 1350);
     const tick = (now: number) => {
-      const t = (now - start) / 1250;
-      if (t >= 1) { setVal(0); onDone(); return; }
+      const t = (now - start) / 1200;
+      if (t >= 1) { setVal(0); doneRef.current(); return; }
       const v = t < 0.52 ? Math.round((t / 0.52) * 299) : Math.round((1 - (t - 0.52) / 0.48) * 299);
       setVal(Math.max(0, Math.min(299, v)));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [onDone]);
+    return () => { cancelAnimationFrame(raf); clearTimeout(safety); };
+  }, []);
 
   const pct = (val / 299) * 100;
   return (
-    <div className="fixed inset-0 z-[200] bg-black text-white flex flex-col items-center justify-center p-6 select-none">
+    <div onClick={() => doneRef.current()} className="fixed inset-0 z-[200] bg-black text-white flex flex-col items-center justify-center p-6 select-none cursor-pointer">
       <div className="text-[11px] font-mono font-black tracking-[0.45em] text-cyan-400 mb-3 animate-pulse">MOTOROTA TFT · SİSTEM KONTROL</div>
       <div className="text-[7.5rem] sm:text-[10rem] font-['Chakra_Petch'] font-black leading-none tracking-tighter text-white drop-shadow-[0_0_25px_rgba(34,211,238,0.6)]">{val}</div>
       <div className="w-64 h-2.5 rounded-full bg-white/10 overflow-hidden mt-4">
